@@ -1044,16 +1044,33 @@
           var s = makeSearchSettings(w, needle);
 
           var count = 0;
+          var found = false;
           try {
             if (typeof ed.asc_findText === 'function') {
-              count = Number(ed.asc_findText(s, true) || 0);
-            } else if (ed.WordControl && ed.WordControl.m_oLogicDocument && typeof ed.WordControl.m_oLogicDocument.Search === 'function') {
-              var se = ed.WordControl.m_oLogicDocument.Search(s);
-              count = Number((se && se.Count) || 0);
+              var ret = ed.asc_findText(s, true);
+              if (ret === true) { found = true; count = Math.max(count, 1); }
+              else if (typeof ret === 'number' && ret > 0) { found = true; count = Math.max(count, ret); }
+            }
+            var se = ed.WordControl && ed.WordControl.m_oLogicDocument && ed.WordControl.m_oLogicDocument.SearchEngine;
+            if (!found && ed.WordControl && ed.WordControl.m_oLogicDocument && typeof ed.WordControl.m_oLogicDocument.Search === 'function') {
+              se = ed.WordControl.m_oLogicDocument.Search(s);
+            }
+            if (se) {
+              var elemCount = se.Elements ? Object.keys(se.Elements).length : 0;
+              if (elemCount > 0) { found = true; count = Math.max(count, elemCount); }
+              if (Number(se.Count) > 0) { found = true; count = Math.max(count, Number(se.Count)); }
+              if (se.CurId != null && se.CurId !== -1) { found = true; count = Math.max(count, 1); }
+            }
+            if (!found && typeof ed.asc_GetSelectedText === 'function') {
+              var selNow = String(ed.asc_GetSelectedText() || '').trim().toLowerCase();
+              if (selNow && selNow.indexOf(needle.toLowerCase()) !== -1) {
+                found = true;
+                count = Math.max(count, 1);
+              }
             }
           } catch (e1) {}
 
-          if (count > 0) {
+          if (found) {
             ed.asc_replaceText(s, repStr, true);
             try { if (typeof ed.asc_endFindText === 'function') ed.asc_endFindText(); } catch (e2) {}
             try {
