@@ -1013,6 +1013,7 @@
     return {
       Text: needle,
       MatchCase: false,
+      Word: false,
       WholeWords: false,
       GetText: function () { return this.Text; },
       SetText: function (v) { this.Text = v; },
@@ -1022,14 +1023,55 @@
       SetMatchCase: function (v) { this.MatchCase = !!v; },
       get_MatchCase: function () { return this.MatchCase; },
       put_MatchCase: function (v) { this.MatchCase = !!v; },
-      IsWholeWords: function () { return this.WholeWords; },
-      SetWholeWords: function (v) { this.WholeWords = !!v; },
-      get_WholeWords: function () { return this.WholeWords; },
-      put_WholeWords: function (v) { this.WholeWords = !!v; }
+      IsWholeWords: function () { return this.Word; },
+      SetWholeWords: function (v) { this.Word = !!v; this.WholeWords = !!v; },
+      get_WholeWords: function () { return this.Word; },
+      put_WholeWords: function (v) { this.Word = !!v; this.WholeWords = !!v; }
     };
   }
 
-  function replaceViaNativeSearch(w, ed, findStr, repStr) {
+  function findMatchCount(ed, s, needle) {
+    var count = 0;
+    var found = false;
+    try {
+      if (typeof ed.asc_findText === 'function') {
+        var ret = ed.asc_findText(s, true);
+        if (ret === true) { found = true; count = Math.max(count, 1); }
+        else if (typeof ret === 'number' && ret > 0) { found = true; count = Math.max(count, ret); }
+      }
+      var se = ed.WordControl && ed.WordControl.m_oLogicDocument && ed.WordControl.m_oLogicDocument.SearchEngine;
+      if (!found && ed.WordControl && ed.WordControl.m_oLogicDocument && typeof ed.WordControl.m_oLogicDocument.Search === 'function') {
+        se = ed.WordControl.m_oLogicDocument.Search(s);
+      }
+      if (se) {
+        var elemCount = se.Elements ? Object.keys(se.Elements).length : 0;
+        if (elemCount > 0) { found = true; count = Math.max(count, elemCount); }
+        if (Number(se.Count) > 0) { found = true; count = Math.max(count, Number(se.Count)); }
+        if (se.CurId != null && se.CurId !== -1) { found = true; count = Math.max(count, 1); }
+      }
+      if (!found && typeof ed.asc_GetSelectedText === 'function') {
+        var selNow = String(ed.asc_GetSelectedText() || '').trim().toLowerCase();
+        if (selNow && selNow.indexOf(needle.toLowerCase()) !== -1) {
+          found = true;
+          count = Math.max(count, 1);
+        }
+      }
+    } catch (e) {}
+    return { found: found, count: count };
+  }
+
+  function refreshEditorCanvas(ed) {
+    try { if (typeof ed.asc_endFindText === 'function') ed.asc_endFindText(); } catch (e1) {}
+    try {
+      if (ed.WordControl && ed.WordControl.m_oLogicDocument) {
+        if (typeof ed.WordControl.m_oLogicDocument.Document_UpdateInterfaceState === 'function') ed.WordControl.m_oLogicDocument.Document_UpdateInterfaceState();
+        if (typeof ed.WordControl.m_oLogicDocument.Document_UpdateSelectionState === 'function') ed.WordControl.m_oLogicDocument.Document_UpdateSelectionState();
+      }
+      if (ed.WordControl && typeof ed.WordControl.OnUpdateOverlay === 'function') ed.WordControl.OnUpdateOverlay();
+    } catch (e2) {}
+  }
+
+  async function replaceViaNativeSearch(w, ed, findStr, repStr) {
     try {
       var candidates = [String(findStr)];
       var trimmed = String(findStr).trim();
@@ -1037,63 +1079,62 @@
       var collapsed = trimmed.replace(/\s+/g, ' ');
       if (collapsed && candidates.indexOf(collapsed) === -1) candidates.push(collapsed);
 
-      if (typeof ed.asc_replaceText === 'function') {
-        for (var i = 0; i < candidates.length; i++) {
-          var needle = candidates[i];
-          if (!needle) continue;
-          var s = makeSearchSettings(w, needle);
+      for (var i = 0; i < candidates.length; i++) {
+        var needle = candidates[i];
+        if (!needle) continue;
+        var s = makeSearchSettings(w, needle);
+        var info = findMatchCount(ed, s, needle);
 
-          var count = 0;
-          var found = false;
+        // Strategy 1: Native asc_replaceText(..., true)
+        if (info.found && typeof ed.asc_replaceText === 'function') {
           try {
-            if (typeof ed.asc_findText === 'function') {
-              var ret = ed.asc_findText(s, true);
-              if (ret === true) { found = true; count = Math.max(count, 1); }
-              else if (typeof ret === 'number' && ret > 0) { found = true; count = Math.max(count, ret); }
-            }
-            var se = ed.WordControl && ed.WordControl.m_oLogicDocument && ed.WordControl.m_oLogicDocument.SearchEngine;
-            if (!found && ed.WordControl && ed.WordControl.m_oLogicDocument && typeof ed.WordControl.m_oLogicDocument.Search === 'function') {
-              se = ed.WordControl.m_oLogicDocument.Search(s);
-            }
-            if (se) {
-              var elemCount = se.Elements ? Object.keys(se.Elements).length : 0;
-              if (elemCount > 0) { found = true; count = Math.max(count, elemCount); }
-              if (Number(se.Count) > 0) { found = true; count = Math.max(count, Number(se.Count)); }
-              if (se.CurId != null && se.CurId !== -1) { found = true; count = Math.max(count, 1); }
-            }
-            if (!found && typeof ed.asc_GetSelectedText === 'function') {
-              var selNow = String(ed.asc_GetSelectedText() || '').trim().toLowerCase();
-              if (selNow && selNow.indexOf(needle.toLowerCase()) !== -1) {
-                found = true;
-                count = Math.max(count, 1);
-              }
-            }
-          } catch (e1) {}
-
-          if (found) {
             ed.asc_replaceText(s, repStr, true);
-            try { if (typeof ed.asc_endFindText === 'function') ed.asc_endFindText(); } catch (e2) {}
-            try {
-              if (ed.WordControl && ed.WordControl.m_oLogicDocument) {
-                if (typeof ed.WordControl.m_oLogicDocument.Document_UpdateInterfaceState === 'function') ed.WordControl.m_oLogicDocument.Document_UpdateInterfaceState();
-                if (typeof ed.WordControl.m_oLogicDocument.Document_UpdateSelectionState === 'function') ed.WordControl.m_oLogicDocument.Document_UpdateSelectionState();
-              }
-              if (ed.WordControl && typeof ed.WordControl.OnUpdateOverlay === 'function') ed.WordControl.OnUpdateOverlay();
-            } catch (e3) {}
-            return { ok: true, count: count };
+            refreshEditorCanvas(ed);
+          } catch (e1) {}
+          // Verify whether asc_replaceText actually replaced the occurrences (if repStr doesn't contain needle)
+          var repContainsNeedle = repStr && repStr.toLowerCase().indexOf(needle.toLowerCase()) !== -1;
+          if (repContainsNeedle) {
+            return { ok: true, count: info.count || 1 };
+          }
+          var after = findMatchCount(ed, makeSearchSettings(w, needle), needle);
+          if (!after.found) {
+            refreshEditorCanvas(ed);
+            return { ok: true, count: info.count || 1 };
           }
         }
-        try { if (typeof ed.asc_endFindText === 'function') ed.asc_endFindText(); } catch (e4) {}
+
+        // Strategy 2: Find-Select-Replace loop (works in PDF Edit mode where asc_findText selects each text-box occurrence!)
+        if (info.found) {
+          var replaced = 0;
+          var repHasNeedle = repStr && repStr.toLowerCase().indexOf(needle.toLowerCase()) !== -1;
+          var maxLoops = repHasNeedle ? 1 : 50;
+          for (var iter = 0; iter < maxLoops; iter++) {
+            var step = findMatchCount(ed, makeSearchSettings(w, needle), needle);
+            if (!step.found) break;
+            if (repStr === '') {
+              if (typeof ed.asc_Remove === 'function') ed.asc_Remove();
+              else await pasteTextUniversal(w, ed, '');
+            } else {
+              await pasteTextUniversal(w, ed, repStr);
+            }
+            replaced++;
+            await new Promise(function (r) { setTimeout(r, 70); });
+          }
+          refreshEditorCanvas(ed);
+          if (replaced > 0) return { ok: true, count: replaced };
+        }
       }
 
-      // Fallback: invoke the editor's native SearchPanel controller directly
+      // Strategy 3: Invoke editor's native SearchPanel controller directly
       var app = w && (w.PDFE || w.PE || w.DE);
       var ctrl = app && app.getController && app.getController('Common.Controllers.SearchPanel');
       if (ctrl && typeof ctrl.onQueryReplaceAll === 'function' && trimmed) {
         ctrl.onQueryReplaceAll(trimmed, repStr);
+        refreshEditorCanvas(ed);
         return { ok: true, count: 1 };
       }
 
+      refreshEditorCanvas(ed);
       return { ok: false, count: 0 };
     } catch (e) {
       return { ok: false, count: 0 };
@@ -1221,10 +1262,10 @@
             });
             return;
           }
-          // Presentation (.pptx) & PDF (.pdf in Edit PDF mode) — scan every text box on every page via AscCommon.CSearchSettings + asc_replaceText!
+          // Presentation (.pptx) & PDF (.pdf in Edit PDF mode) — scan every text box on every page via AscCommon.CSearchSettings + asc_replaceText / Find-Select-Replace loop!
           var totalReplaced = 0;
           for (var pi = 0; pi < pairs.length; pi++) {
-            var rInfo = replaceViaNativeSearch(w, ed, pairs[pi].find, pairs[pi].replace);
+            var rInfo = await replaceViaNativeSearch(w, ed, pairs[pi].find, pairs[pi].replace);
             if (rInfo && rInfo.ok) totalReplaced += (rInfo.count || 1);
           }
           if (totalReplaced > 0) {
