@@ -887,11 +887,63 @@
     });
   }
 
+  function readSlideOrPdfDirect(ed) {
+    try {
+      var ld = ed && ed.WordControl && ed.WordControl.m_oLogicDocument;
+      if (!ld) return '';
+      var slides = [];
+      if (Array.isArray(ld.Slides)) slides = ld.Slides;
+      else if (Array.isArray(ld.arrSlides)) slides = ld.arrSlides;
+      else if (typeof ld.GetCurrentSlide === 'function') {
+        var cur = ld.GetCurrentSlide();
+        if (cur) slides = [cur];
+      }
+      var out = [];
+      var maxSlides = Math.min(slides.length, 25);
+      for (var si = 0; si < maxSlides; si++) {
+        var sl = slides[si];
+        if (!sl) continue;
+        var objs = sl.arrObjectSpTrees || sl.arrObjects || sl.Objects || [];
+        var lines = [];
+        for (var oi = 0; oi < objs.length; oi++) {
+          var obj = objs[oi];
+          var content = obj && (obj.Content || obj.docContent || (typeof obj.GetDocContent === 'function' && obj.GetDocContent()));
+          if (!content) continue;
+          var paras = content.Content || content.arrParagraphs || [];
+          for (var pi = 0; pi < paras.length; pi++) {
+            var pa = paras[pi];
+            if (pa && typeof pa.GetText === 'function') {
+              var t = pa.GetText();
+              if (t && String(t).trim()) lines.push(String(t).trim());
+            } else if (pa && Array.isArray(pa.Content)) {
+              var buf = '';
+              for (var ri = 0; ri < pa.Content.length; ri++) {
+                var run = pa.Content[ri];
+                if (run && typeof run.GetText === 'function') buf += run.GetText();
+                else if (run && typeof run.Text === 'string') buf += run.Text;
+              }
+              if (buf.trim()) lines.push(buf.trim());
+            }
+          }
+        }
+        if (lines.length) out.push('[Page/Slide ' + (si + 1) + ']\n' + lines.join('\n'));
+      }
+      return out.join('\n\n').slice(0, 6500);
+    } catch (e) {
+      return '';
+    }
+  }
+
   function readDocumentContext(kind) {
     return new Promise(function (resolve) {
       var w = getEditorFrameWin();
-      if (!w || !w.Asc || !w.Asc.editor || typeof w.Asc.editor.callCommand !== 'function') return resolve('');
+      if (!w || !w.Asc || !w.Asc.editor) return resolve('');
       var ed = w.Asc.editor;
+      if (kind === 'pdf' || kind === 'slide') {
+        var directText = readSlideOrPdfDirect(ed);
+        if (directText) return resolve(directText);
+      }
+      if (typeof ed.callCommand !== 'function') return resolve('');
       var done = false;
       var t = setTimeout(function () { if (!done) { done = true; resolve(''); } }, 2200);
       var script = '';
@@ -949,12 +1001,14 @@
 
   function replaceViaNativeSearch(w, ed, findStr, repStr) {
     try {
-      if (w && w.Asc && typeof w.Asc.CSearchSettings === 'function' && typeof ed.asc_replaceText === 'function') {
-        var s = new w.Asc.CSearchSettings();
+      var CSearch = (w && w.AscCommon && w.AscCommon.CSearchSettings) || (w && w.Asc && w.Asc.CSearchSettings);
+      if (typeof CSearch === 'function' && typeof ed.asc_replaceText === 'function') {
+        var s = new CSearch();
         if (typeof s.put_Text === 'function') s.put_Text(findStr);
         if (typeof s.put_MatchCase === 'function') s.put_MatchCase(false);
         if (typeof s.put_WholeWords === 'function') s.put_WholeWords(false);
         ed.asc_replaceText(s, repStr, true);
+        try { if (typeof ed.asc_endFindText === 'function') ed.asc_endFindText(); } catch (e2) {}
         return true;
       }
     } catch (e) {}
@@ -1082,7 +1136,7 @@
             });
             return;
           }
-          // Presentation (.pptx) & PDF (.pdf in Edit PDF mode) — native CSearchSettings + asc_replaceText!
+          // Presentation (.pptx) & PDF (.pdf in Edit PDF mode) — native AscCommon.CSearchSettings + asc_replaceText!
           var replacedAny = false;
           for (var pi = 0; pi < pairs.length; pi++) {
             if (replaceViaNativeSearch(w, ed, pairs[pi].find, pairs[pi].replace)) replacedAny = true;
@@ -1090,6 +1144,7 @@
           if (replacedAny) {
             return resolve({ ok: true, summary: summaryLabel });
           }
+          return resolve({ ok: false, summary: 'Could not replace text in this document (make sure Edit PDF mode is active).' });
         }
 
         // Action 2: Replace highlighted selection or insert/write text at cursor (or specific Excel cell)
