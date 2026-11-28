@@ -828,6 +828,38 @@
     return 'general';
   }
 
+  function ensurePdfEditMode(w, ed) {
+    return new Promise(function (resolve) {
+      try {
+        if (!w || !ed) return resolve();
+        if (w.PDFE && w.Common && w.Common.NotificationCenter) {
+          var app = w.PDFE;
+          var isEdit = false;
+          try {
+            var mc = app.getController && app.getController('Main');
+            if (mc && mc.mode && mc.mode.isPDFEdit) isEdit = true;
+          } catch (e) {}
+          if (isEdit) {
+            try { if (typeof ed.asc_EditPage === 'function') ed.asc_EditPage(); } catch (e) {}
+            return resolve();
+          }
+          var done = false;
+          var t = setTimeout(function () { if (!done) { done = true; resolve(); } }, 1200);
+          try {
+            w.Common.NotificationCenter.trigger('pdf:mode-apply', 'edit', undefined, function () {
+              try { if (typeof ed.asc_EditPage === 'function') ed.asc_EditPage(); } catch (e) {}
+              if (!done) { done = true; clearTimeout(t); setTimeout(resolve, 180); }
+            });
+            return;
+          } catch (e) {
+            clearTimeout(t);
+          }
+        }
+      } catch (e) {}
+      resolve();
+    });
+  }
+
   function readDocumentSelection() {
     return new Promise(function (resolve) {
       var w = getEditorFrameWin();
@@ -861,14 +893,14 @@
       if (!w || !w.Asc || !w.Asc.editor || typeof w.Asc.editor.callCommand !== 'function') return resolve('');
       var ed = w.Asc.editor;
       var done = false;
-      var t = setTimeout(function () { if (!done) { done = true; resolve(''); } }, 1800);
+      var t = setTimeout(function () { if (!done) { done = true; resolve(''); } }, 2200);
       var script = '';
       if (kind === 'word') {
-        script = '(function(){try{var d=Api.GetDocument();var n=Math.min(d.GetElementsCount(),60);var out=[];for(var i=0;i<n;i++){var el=d.GetElement(i);if(el&&el.GetText){var tx=el.GetText();if(tx&&tx.trim())out.push(tx);}}return out.join("\\n").slice(0,5000);}catch(e){return "";}})()';
+        script = '(function(){try{var d=Api.GetDocument();var n=Math.min(d.GetElementsCount(),120);var out=[];for(var i=0;i<n;i++){var el=d.GetElement(i);if(el&&el.GetText){var tx=el.GetText();if(tx&&tx.trim())out.push(tx);}else if(el&&el.GetRowsCount){for(var r=0;r<el.GetRowsCount();r++){var row=el.GetRow(r);var cells=[];for(var c=0;c<row.GetCellsCount();c++){var tc=row.GetCell(c).GetContent();if(tc&&tc.GetText)cells.push(tc.GetText().trim());}if(cells.length)out.push(cells.join(" | "));}}}return out.join("\\n").slice(0,6500);}catch(e){return "";}})()';
       } else if (kind === 'cell') {
-        script = '(function(){try{var sh=Api.GetActiveSheet();var r=sh.GetUsedRange();if(!r)return "";return JSON.stringify(r.GetValue2()).slice(0,4000);}catch(e){return "";}})()';
-      } else if (kind === 'slide') {
-        script = '(function(){try{var s=Api.GetPresentation().GetCurrentSlide();if(!s)return "";var sh=s.GetAllShapes();var out=[];for(var i=0;i<sh.length;i++){var dc=sh[i].GetDocContent();if(dc){for(var j=0;j<dc.GetElementsCount();j++){var tx=dc.GetElement(j).GetText();if(tx&&tx.trim())out.push(tx);}}}return out.join("\\n").slice(0,4000);}catch(e){return "";}})()';
+        script = '(function(){try{var sh=Api.GetActiveSheet();var r=sh.GetUsedRange();if(!r)return "Sheet: "+sh.GetName()+" (empty)";return "Sheet: "+sh.GetName()+"\\nAddress: "+r.GetAddress()+"\\nValues: "+JSON.stringify(r.GetValue2()).slice(0,5500);}catch(e){return "";}})()';
+      } else if (kind === 'slide' || kind === 'pdf') {
+        script = '(function(){try{var out=[];if(typeof Api.GetPresentation==="function"){var p=Api.GetPresentation();if(p){var cnt=Math.min(p.GetSlidesCount?p.GetSlidesCount():1,25);for(var si=0;si<cnt;si++){var s=p.GetSlideByIndex?p.GetSlideByIndex(si):p.GetCurrentSlide();if(!s)continue;var sh=s.GetAllShapes?s.GetAllShapes():[];var pageLines=[];for(var i=0;i<sh.length;i++){var dc=sh[i].GetDocContent&&sh[i].GetDocContent();if(dc){for(var j=0;j<dc.GetElementsCount();j++){var el=dc.GetElement(j);if(el&&el.GetText){var tx=el.GetText();if(tx&&tx.trim())pageLines.push(tx);}}}}if(pageLines.length)out.push("[Page/Slide "+(si+1)+"]\\n"+pageLines.join("\\n"));}}}if(!out.length&&typeof Api.GetDocument==="function"){var d=Api.GetDocument();if(d){var n=Math.min(d.GetElementsCount(),120);for(var k=0;k<n;k++){var el2=d.GetElement(k);if(el2&&el2.GetText){var tx2=el2.GetText();if(tx2&&tx2.trim())out.push(tx2);}}}}return out.join("\\n\\n").slice(0,6500);}catch(e){return "";}})()';
       } else {
         clearTimeout(t);
         return resolve('');
@@ -883,56 +915,197 @@
     });
   }
 
-  function executeEditAction(actionObj, kind) {
+  function captureDocumentVisual() {
+    try {
+      var w = getEditorFrameWin();
+      if (!w || !w.document) return '';
+      var canvases = w.document.querySelectorAll('canvas');
+      var best = null;
+      var bestArea = 0;
+      for (var i = 0; i < canvases.length; i++) {
+        var cv = canvases[i];
+        var rect = cv.getBoundingClientRect();
+        var area = rect.width * rect.height;
+        if (cv.width > 120 && cv.height > 120 && area > bestArea && rect.width > 0 && rect.height > 0) {
+          best = cv;
+          bestArea = area;
+        }
+      }
+      if (!best) return '';
+      var maxW = 1024;
+      var scale = best.width > maxW ? (maxW / best.width) : 1;
+      var off = document.createElement('canvas');
+      off.width = Math.max(1, Math.round(best.width * scale));
+      off.height = Math.max(1, Math.round(best.height * scale));
+      var ctx = off.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, off.width, off.height);
+      ctx.drawImage(best, 0, 0, off.width, off.height);
+      return off.toDataURL('image/jpeg', 0.8);
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function replaceViaNativeSearch(w, ed, findStr, repStr) {
+    try {
+      if (w && w.Asc && typeof w.Asc.CSearchSettings === 'function' && typeof ed.asc_replaceText === 'function') {
+        var s = new w.Asc.CSearchSettings();
+        if (typeof s.put_Text === 'function') s.put_Text(findStr);
+        if (typeof s.put_MatchCase === 'function') s.put_MatchCase(false);
+        if (typeof s.put_WholeWords === 'function') s.put_WholeWords(false);
+        ed.asc_replaceText(s, repStr, true);
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function pasteTextUniversal(w, ed, text) {
     return new Promise(function (resolve) {
+      try {
+        if (typeof ed.asc_PasteText === 'function') {
+          ed.asc_PasteText(text);
+          return resolve(true);
+        }
+        if (typeof ed.asc_PasteData === 'function' && w && w.AscCommon && w.AscCommon.c_oAscClipboardDataFormat) {
+          var done = false;
+          var t = setTimeout(function () { if (!done) { done = true; resolve(true); } }, 1200);
+          ed.asc_PasteData(w.AscCommon.c_oAscClipboardDataFormat.Text, text, undefined, undefined, undefined, function () {
+            if (!done) { done = true; clearTimeout(t); resolve(true); }
+          });
+          return;
+        }
+      } catch (e) {}
+      resolve(false);
+    });
+  }
+
+  function insertImageToDocument(dataUrl, kind) {
+    return new Promise(function (resolve) {
+      var w = getEditorFrameWin();
+      if (!w || !w.Asc || !w.Asc.editor) return resolve({ ok: false, summary: 'Editor is still loading.' });
+      var ed = w.Asc.editor;
+      var run = function () {
+        if (typeof ed.callCommand !== 'function') {
+          return resolve({ ok: false, summary: 'Direct image insertion is not available in this view.' });
+        }
+        var done = false;
+        var t = setTimeout(function () { if (!done) { done = true; resolve({ ok: true, summary: 'Inserted image into document.' }); } }, 2500);
+        var script = '';
+        if (kind === 'word') {
+          script = '(function(){try{var d=Api.GetDocument();var p=Api.CreateParagraph();var img=Api.CreateImage(' + JSON.stringify(dataUrl) + ',120*36000,90*36000);p.AddDrawing(img);d.InsertContent([p]);return true;}catch(e){return false;}})()';
+        } else if (kind === 'cell') {
+          script = '(function(){try{var sh=Api.GetActiveSheet();sh.AddImage(' + JSON.stringify(dataUrl) + ',120*36000,90*36000,0,0,0,0);return true;}catch(e){return false;}})()';
+        } else {
+          script = '(function(){try{var p=Api.GetPresentation();var s=p&&p.GetCurrentSlide();if(s){var img=Api.CreateImage(' + JSON.stringify(dataUrl) + ',120*36000,90*36000);img.SetPosition(1200000,1200000);s.AddObject(img);return true;}if(typeof Api.GetDocument==="function"){var d=Api.GetDocument();var pa=Api.CreateParagraph();pa.AddDrawing(Api.CreateImage(' + JSON.stringify(dataUrl) + ',120*36000,90*36000));d.InsertContent([pa]);return true;}return false;}catch(e){return false;}})()';
+        }
+        try {
+          ed.callCommand(script, false, function (res) {
+            if (!done) { done = true; clearTimeout(t); resolve({ ok: res !== false, summary: res !== false ? 'Inserted image into document.' : 'Could not insert image directly.' }); }
+          });
+        } catch (e) {
+          if (!done) { done = true; clearTimeout(t); resolve({ ok: false, summary: e && e.message ? e.message : String(e) }); }
+        }
+      };
+      if (kind === 'pdf') ensurePdfEditMode(w, ed).then(run);
+      else run();
+    });
+  }
+
+  function executeEditAction(actionObj, kind) {
+    return new Promise(async function (resolve) {
       var w = getEditorFrameWin();
       if (!w || !w.Asc || !w.Asc.editor) return resolve({ ok: false, summary: 'Editor is still loading.' });
       var ed = w.Asc.editor;
 
       try {
-        // Action 1: Search & Replace in-place inside Word (works even when user didn't highlight!)
-        if (actionObj.action === 'replace' && actionObj.find && typeof ed.callCommand === 'function') {
-          var findStr = String(actionObj.find);
-          var repStr = String(actionObj.replace != null ? actionObj.replace : '');
-          if (kind === 'word') {
-            var done = false;
-            var t = setTimeout(function () { if (!done) { done = true; resolve({ ok: true, summary: 'Replaced "' + findStr + '" with "' + repStr + '".' }); } }, 2000);
+        if (kind === 'pdf') await ensurePdfEditMode(w, ed);
+
+        // Action 0: Delete content (specific text across document OR current selection / shape / image / cell)
+        if (actionObj.action === 'delete') {
+          if (actionObj.find) {
+            var delRes = await executeEditAction({ action: 'replace', find: actionObj.find, replace: '' }, kind);
+            return resolve({ ok: delRes.ok, summary: delRes.ok ? ('Deleted "' + actionObj.find + '".') : delRes.summary });
+          }
+          if (kind === 'cell' && typeof ed.callCommand === 'function') {
+            var cellRef = actionObj.cell ? JSON.stringify(String(actionObj.cell)) : '';
+            var dDone = false;
+            var dt = setTimeout(function () { if (!dDone) { dDone = true; resolve({ ok: true, summary: 'Deleted cell contents.' }); } }, 2000);
             ed.callCommand(
-              '(function(){var d=Api.GetDocument();d.SearchAndReplace({searchString:' + JSON.stringify(findStr) + ',replaceString:' + JSON.stringify(repStr) + ',matchCase:false});return true;})()',
+              '(function(){var sh=Api.GetActiveSheet();var r=' + (cellRef ? 'sh.GetRange(' + cellRef + ')' : 'sh.GetSelection()') + ';if(r){r.Clear();return true;}return false;})()',
               false,
-              function () {
-                if (!done) { done = true; clearTimeout(t); resolve({ ok: true, summary: 'Replaced "' + findStr + '" with "' + repStr + '".' }); }
+              function (res) {
+                if (!dDone) { dDone = true; clearTimeout(dt); resolve({ ok: res !== false, summary: 'Deleted cell contents.' }); }
               }
             );
             return;
           }
-          if (kind === 'cell') {
-            var cDone = false;
-            var ct = setTimeout(function () { if (!cDone) { cDone = true; resolve({ ok: true, summary: 'Replaced "' + findStr + '" with "' + repStr + '".' }); } }, 2000);
-            ed.callCommand(
-              '(function(){var sh=Api.GetActiveSheet();var r=sh.GetUsedRange();if(r)r.Replace({What:' + JSON.stringify(findStr) + ',Replacement:' + JSON.stringify(repStr) + ',MatchCase:false});return true;})()',
-              false,
-              function () {
-                if (!cDone) { cDone = true; clearTimeout(ct); resolve({ ok: true, summary: 'Replaced "' + findStr + '" with "' + repStr + '".' }); }
-              }
-            );
+          if (typeof ed.asc_Remove === 'function') {
+            ed.asc_Remove();
+            return resolve({ ok: true, summary: 'Deleted selected content.' });
+          }
+          return resolve({ ok: false, summary: 'Select the text, shape, or image to delete, or specify the text to remove.' });
+        }
+
+        // Action 1: Search & Replace in-place across ALL 4 formats (Word, Excel, Presentation, AND PDF!)
+        if (actionObj.action === 'replace') {
+          var pairs = [];
+          if (Array.isArray(actionObj.edits) && actionObj.edits.length) {
+            actionObj.edits.forEach(function (it) {
+              if (it && it.find) pairs.push({ find: String(it.find), replace: String(it.replace != null ? it.replace : '') });
+            });
+          } else if (actionObj.find) {
+            pairs.push({ find: String(actionObj.find), replace: String(actionObj.replace != null ? actionObj.replace : '') });
+          }
+          if (!pairs.length) return resolve({ ok: false, summary: 'Nothing to replace.' });
+
+          var summaryLabel = pairs.length === 1
+            ? (pairs[0].replace === '' ? ('Deleted "' + pairs[0].find + '".') : ('Replaced "' + pairs[0].find + '" with "' + pairs[0].replace + '".'))
+            : ('Applied ' + pairs.length + ' replacements across the document.');
+
+          if (kind === 'word' && typeof ed.callCommand === 'function') {
+            var wDone = false;
+            var wt = setTimeout(function () { if (!wDone) { wDone = true; resolve({ ok: true, summary: summaryLabel }); } }, 2200);
+            var wScript = '(function(){var d=Api.GetDocument();var pairs=' + JSON.stringify(pairs) + ';for(var i=0;i<pairs.length;i++){d.SearchAndReplace({searchString:pairs[i].find,replaceString:pairs[i].replace,matchCase:false});}return true;})()';
+            ed.callCommand(wScript, false, function () {
+              if (!wDone) { wDone = true; clearTimeout(wt); resolve({ ok: true, summary: summaryLabel }); }
+            });
             return;
+          }
+          if (kind === 'cell' && typeof ed.callCommand === 'function') {
+            var cDone = false;
+            var ct = setTimeout(function () { if (!cDone) { cDone = true; resolve({ ok: true, summary: summaryLabel }); } }, 2200);
+            var cScript = '(function(){var sh=Api.GetActiveSheet();var r=sh.GetUsedRange();var pairs=' + JSON.stringify(pairs) + ';if(r){for(var i=0;i<pairs.length;i++){r.Replace({What:pairs[i].find,Replacement:pairs[i].replace,MatchCase:false});}}return true;})()';
+            ed.callCommand(cScript, false, function () {
+              if (!cDone) { cDone = true; clearTimeout(ct); resolve({ ok: true, summary: summaryLabel }); }
+            });
+            return;
+          }
+          // Presentation (.pptx) & PDF (.pdf in Edit PDF mode) — native CSearchSettings + asc_replaceText!
+          var replacedAny = false;
+          for (var pi = 0; pi < pairs.length; pi++) {
+            if (replaceViaNativeSearch(w, ed, pairs[pi].find, pairs[pi].replace)) replacedAny = true;
+          }
+          if (replacedAny) {
+            return resolve({ ok: true, summary: summaryLabel });
           }
         }
 
-        // Action 2: Replace highlighted selection or insert text at cursor
+        // Action 2: Replace highlighted selection or insert/write text at cursor (or specific Excel cell)
         var text = String(actionObj.text != null ? actionObj.text : (actionObj.replace != null ? actionObj.replace : '')).trim();
         if (!text) return resolve({ ok: false, summary: 'Nothing to apply.' });
 
         if (kind === 'cell' && typeof ed.callCommand === 'function') {
           var firstLine = text.split(/\r?\n/)[0].trim();
+          var targetCell = actionObj.cell ? JSON.stringify(String(actionObj.cell)) : '';
           var xDone = false;
-          var xt = setTimeout(function () { if (!xDone) { xDone = true; resolve({ ok: true, summary: 'Updated selected cell.' }); } }, 2000);
+          var xt = setTimeout(function () { if (!xDone) { xDone = true; resolve({ ok: true, summary: targetCell ? ('Updated ' + actionObj.cell + '.') : 'Updated selected cell.' }); } }, 2000);
           ed.callCommand(
-            '(function(){var s=Api.GetActiveSheet().GetSelection();if(s){s.SetValue(' + JSON.stringify(firstLine) + ');return true;}return false;})()',
+            '(function(){var sh=Api.GetActiveSheet();var s=' + (targetCell ? 'sh.GetRange(' + targetCell + ')' : 'sh.GetSelection()') + ';if(s){s.SetValue(' + JSON.stringify(firstLine) + ');return true;}return false;})()',
             false,
             function (res) {
-              if (!xDone) { xDone = true; clearTimeout(xt); resolve({ ok: !!res, summary: res ? 'Updated selected cell.' : 'Select a cell first.' }); }
+              if (!xDone) { xDone = true; clearTimeout(xt); resolve({ ok: !!res, summary: res ? (targetCell ? ('Updated ' + actionObj.cell + '.') : 'Updated selected cell.') : 'Select a cell first.' }); }
             }
           );
           return;
@@ -943,9 +1116,21 @@
           if (typeof ed.asc_GetSelectedText === 'function') hasSel = String(ed.asc_GetSelectedText() || '').trim().length > 0;
         } catch (e) {}
 
-        if (kind === 'slide' && !hasSel && typeof ed.callCommand === 'function') {
+        if (hasSel || kind === 'word') {
+          var pasted = await pasteTextUniversal(w, ed, text);
+          if (pasted) {
+            return resolve({ ok: true, summary: hasSel ? 'Replaced highlighted selection.' : 'Inserted into document.' });
+          }
+        }
+
+        if ((kind === 'slide' || kind === 'pdf') && typeof ed.callCommand === 'function') {
+          // Try pasting at active text cursor first if inside a text box; otherwise add a clean text box on the current slide/page
+          var pastedInBox = await pasteTextUniversal(w, ed, text);
+          if (pastedInBox) {
+            return resolve({ ok: true, summary: kind === 'pdf' ? 'Inserted into PDF.' : 'Inserted into slide.' });
+          }
           var sDone = false;
-          var st = setTimeout(function () { if (!sDone) { sDone = true; resolve({ ok: true, summary: 'Added text to current slide.' }); } }, 2000);
+          var st = setTimeout(function () { if (!sDone) { sDone = true; resolve({ ok: true, summary: kind === 'pdf' ? 'Added text to current PDF page.' : 'Added text to current slide.' }); } }, 2000);
           ed.callCommand(
             '(function(){var p=Api.GetPresentation();var s=p&&p.GetCurrentSlide();if(!s)return false;' +
             'var sh=Api.CreateShape("rect",5500000,2600000,Api.CreateNoFill(),Api.CreateStroke(0,Api.CreateNoFill()));' +
@@ -954,15 +1139,15 @@
             's.AddObject(sh);return true;})()',
             false,
             function (res) {
-              if (!sDone) { sDone = true; clearTimeout(st); resolve({ ok: !!res, summary: 'Added text to current slide.' }); }
+              if (!sDone) { sDone = true; clearTimeout(st); resolve({ ok: !!res, summary: kind === 'pdf' ? 'Added text to current PDF page.' : 'Added text to current slide.' }); }
             }
           );
           return;
         }
 
-        if (typeof ed.asc_PasteText === 'function') {
-          ed.asc_PasteText(text);
-          return resolve({ ok: true, summary: hasSel ? 'Replaced highlighted selection.' : 'Inserted into document.' });
+        var fallbackPaste = await pasteTextUniversal(w, ed, text);
+        if (fallbackPaste) {
+          return resolve({ ok: true, summary: 'Inserted into document.' });
         }
       } catch (err) {
         return resolve({ ok: false, summary: err && err.message ? err.message : String(err) });
@@ -976,7 +1161,7 @@
     if (!hasSelection && trimmed.charAt(0) === '{') {
       try {
         var obj = JSON.parse(trimmed);
-        if (obj && (obj.action === 'replace' || obj.action === 'insert' || obj.action === 'reply')) {
+        if (obj && (obj.action === 'replace' || obj.action === 'delete' || obj.action === 'insert' || obj.action === 'reply')) {
           return obj;
         }
       } catch (e) {}
@@ -988,61 +1173,61 @@
     word: {
       badge: 'Word AI',
       selectionSystem: 'You are ieWorkspace AI modifying a highlighted section of a Word document. Return ONLY the exact replacement text to substitute for the highlighted selection—no quotes, no preamble, no markdown fences.',
-      docSystem: 'You are ieWorkspace AI editing a Word document. You are given the current document text and a user instruction. Respond with a single JSON object (no markdown fences):\n- If the user wants to change/replace specific word(s) or a phrase in the document: {"action":"replace","find":"exact existing text from document","replace":"new replacement text"}\n- If the user wants to write/draft/add new content: {"action":"insert","text":"new text to insert"}\n- If the user is only asking a question: {"action":"reply","text":"your answer"}',
-      chatSystem: 'You are ieWorkspace AI, an expert Word document assistant.',
+      docSystem: 'You are ieWorkspace AI editing a Word document (and can also see page/attached images when provided). Respond with a single JSON object (no markdown fences):\n- To change/replace specific word(s) or phrases anywhere in the document: {"action":"replace","find":"exact existing text","replace":"new text"} (or multiple: {"action":"replace","edits":[{"find":"old1","replace":"new1"}]})\n- To delete specific text anywhere in the document: {"action":"delete","find":"exact text to delete"} (or {"action":"delete"} to delete the currently selected text/image/object)\n- To write/draft/insert new content: {"action":"insert","text":"new text to insert"}\n- To answer a question or read/describe content or images: {"action":"reply","text":"your answer"}',
+      chatSystem: 'You are ieWorkspace AI, an expert Word document assistant that can also read images.',
       quick: [
         { label: 'Rewrite selection', prompt: 'Rewrite this highlighted text to be clearer and more professional.' },
         { label: 'Fix grammar', prompt: 'Fix spelling and grammar in this highlighted text without changing its meaning.' },
-        { label: 'Make shorter', prompt: 'Shorten this highlighted text while keeping the key points.' },
+        { label: 'Delete text', prompt: 'Delete the text: ' },
         { label: 'Draft section', prompt: 'Draft a professional section about: ' }
       ]
     },
     cell: {
       badge: 'Excel AI',
       selectionSystem: 'You are ieWorkspace AI editing an Excel cell directly. If asked for a formula, return ONLY the single Excel formula starting with = (no backticks, no explanation). Otherwise return ONLY the concise cell value.',
-      docSystem: 'You are ieWorkspace AI editing an Excel spreadsheet. Respond with a single JSON object (no markdown fences):\n- To replace text across the sheet: {"action":"replace","find":"exact text","replace":"new text"}\n- To set a formula or value in the active cell: {"action":"insert","text":"=SUM(A1:A10) or value"}\n- To answer a question: {"action":"reply","text":"your answer"}',
-      chatSystem: 'You are ieWorkspace AI, an expert Excel spreadsheet assistant.',
+      docSystem: 'You are ieWorkspace AI editing an Excel spreadsheet (and can also read attached/sheet images when provided). Respond with a single JSON object (no markdown fences):\n- To replace text across the sheet: {"action":"replace","find":"exact text","replace":"new text"}\n- To delete text across the sheet: {"action":"delete","find":"exact text"} or clear a cell/selection: {"action":"delete","cell":"B2"}\n- To set a formula or value in the active cell (or a specific cell): {"action":"insert","text":"=SUM(A1:A10) or value","cell":"optional A1"}\n- To answer a question: {"action":"reply","text":"your answer"}',
+      chatSystem: 'You are ieWorkspace AI, an expert Excel spreadsheet assistant that can also read images.',
       quick: [
         { label: 'Write formula', prompt: 'Write an Excel formula to: ' },
         { label: 'SUM formula', prompt: 'Write a SUM formula for A1:A10' },
-        { label: 'IF formula', prompt: 'Write an IF formula that checks: ' },
-        { label: 'Clean text', prompt: 'Clean and format the selected cell text.' }
+        { label: 'Replace value', prompt: 'Replace ' },
+        { label: 'Clear cell', prompt: 'Delete the selected cell contents' }
       ]
     },
     slide: {
       badge: 'Presentation AI',
-      selectionSystem: 'You are ieWorkspace AI editing a highlighted section of a PowerPoint slide. Return ONLY the concise replacement text—no preamble or markdown fences.',
-      docSystem: 'You are ieWorkspace AI editing a PowerPoint slide. Respond with a single JSON object (no markdown fences):\n- To insert new slide content/bullets: {"action":"insert","text":"concise slide text"}\n- To answer a question: {"action":"reply","text":"your answer"}',
-      chatSystem: 'You are ieWorkspace AI, an expert PowerPoint presentation designer.',
+      selectionSystem: 'You are ieWorkspace AI editing a highlighted section of a Presentation slide. Return ONLY the concise replacement text—no preamble or markdown fences.',
+      docSystem: 'You are ieWorkspace AI editing a Presentation (and can also see slide/attached images when provided). Respond with a single JSON object (no markdown fences):\n- To change/replace specific text anywhere in the presentation: {"action":"replace","find":"exact existing text","replace":"new text"}\n- To delete specific text: {"action":"delete","find":"exact text to delete"} (or {"action":"delete"} to delete the selected text/shape/image)\n- To insert new slide content/bullets: {"action":"insert","text":"concise slide text"}\n- To answer a question or describe visuals: {"action":"reply","text":"your answer"}',
+      chatSystem: 'You are ieWorkspace AI, an expert Presentation designer that can also read slide images.',
       quick: [
         { label: 'Rewrite slide', prompt: 'Rewrite this highlighted slide text into crisp, punchy bullets.' },
+        { label: 'Replace text', prompt: 'Change ' },
         { label: 'Add bullets', prompt: 'Write 4 concise bullet points for a slide about: ' },
-        { label: 'Shorten text', prompt: 'Shorten this slide text so it fits cleanly on one slide.' },
-        { label: 'Speaker notes', prompt: 'Write concise speaker notes for this slide.' }
+        { label: 'Delete text', prompt: 'Delete the text: ' }
       ]
     },
     pdf: {
       badge: 'PDF AI',
       selectionSystem: 'You are ieWorkspace AI editing highlighted text in a PDF document. Return ONLY the clean replacement text—no preamble or markdown fences.',
-      docSystem: 'You are ieWorkspace AI assisting with a PDF document. Respond with a single JSON object (no markdown fences):\n- To insert new text: {"action":"insert","text":"clean text to insert"}\n- To answer a question: {"action":"reply","text":"your answer"}',
-      chatSystem: 'You are ieWorkspace AI, an expert PDF document assistant.',
+      docSystem: 'You are ieWorkspace AI directly editing a PDF document (and can also see PDF page/attached images when provided). Respond with a single JSON object (no markdown fences):\n- To change/replace specific word(s), names, numbers, or phrases anywhere in the PDF: {"action":"replace","find":"exact existing text from PDF","replace":"new replacement text"} (or multiple: {"action":"replace","edits":[{"find":"old1","replace":"new1"}]})\n- To delete specific text anywhere in the PDF: {"action":"delete","find":"exact text to delete"} (or {"action":"delete"} to delete the selected text/image/object)\n- To write/insert new text into the PDF: {"action":"insert","text":"clean text to insert"}\n- To answer a question or read/describe the PDF or its images: {"action":"reply","text":"your answer"}',
+      chatSystem: 'You are ieWorkspace AI, an expert PDF document assistant that can also read PDF page images.',
       quick: [
         { label: 'Rewrite selection', prompt: 'Rewrite this highlighted PDF text clearly and concisely.' },
-        { label: 'Fix grammar', prompt: 'Fix spelling and grammar in this highlighted PDF text.' },
-        { label: 'Simplify text', prompt: 'Rewrite this highlighted PDF section in plain, simple English.' },
-        { label: 'Draft text', prompt: 'Write a short paragraph to insert into this PDF about: ' }
+        { label: 'Replace text', prompt: 'Change ' },
+        { label: 'Delete text', prompt: 'Delete the text: ' },
+        { label: 'Read & summarize', prompt: 'Read this PDF and summarize the key details.' }
       ]
     },
     general: {
       badge: 'ieWorkspace AI',
       selectionSystem: 'You are ieWorkspace AI editing a document directly. Return ONLY the exact replacement text.',
-      docSystem: 'You are ieWorkspace AI. Respond with JSON: {"action":"insert","text":"..."} or {"action":"reply","text":"..."}',
-      chatSystem: 'You are ieWorkspace AI, a helpful assistant for documents, spreadsheets, presentations, and PDFs.',
+      docSystem: 'You are ieWorkspace AI. Respond with JSON: {"action":"replace","find":"...","replace":"..."}, {"action":"delete","find":"..."}, {"action":"insert","text":"..."}, or {"action":"reply","text":"..."}',
+      chatSystem: 'You are ieWorkspace AI, a helpful assistant for documents, spreadsheets, presentations, PDFs, and images.',
       quick: [
         { label: 'Rewrite selection', prompt: 'Rewrite the selected text clearly and professionally.' },
-        { label: 'Fix grammar', prompt: 'Fix spelling and grammar in the selected text.' },
-        { label: 'Draft text', prompt: 'Draft a professional section about: ' },
-        { label: 'Summarize', prompt: 'Summarize the selected text into concise bullet points.' }
+        { label: 'Replace text', prompt: 'Change ' },
+        { label: 'Delete text', prompt: 'Delete the text: ' },
+        { label: 'Summarize', prompt: 'Summarize this document into concise bullet points.' }
       ]
     }
   };
@@ -1416,6 +1601,8 @@
     var history = [];
     var serverManaged = false;
     var cachedSelection = '';
+    var pendingImageDataUrl = '';
+    var pendingImageName = '';
 
     fetch('/elixir-ai/config.json')
       .then(function (r) { return r.ok ? r.json() : null; })
@@ -1452,8 +1639,16 @@
       '</div>' +
       '<div class="ie-ai-quick" id="ie-ai-quick"></div>' +
       '<div class="ie-ai-msgs" id="ie-ai-msgs"></div>' +
+      '<div id="ie-ai-img-preview" style="display:none;padding:6px 10px;border-top:1px solid #eef0f3;background:#f8fafc;align-items:center;gap:8px;font-size:12px;">' +
+        '<img id="ie-ai-img-thumb" src="" alt="" style="width:36px;height:36px;object-fit:cover;border-radius:6px;border:1px solid #cbd5e1;" />' +
+        '<span id="ie-ai-img-name" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#1d1d1f;"></span>' +
+        '<button type="button" id="ie-ai-img-insert" class="ie-ai-act primary" title="Insert this image directly into the document">Insert</button>' +
+        '<button type="button" id="ie-ai-img-clear" class="ie-ai-act" title="Remove attached image">&times;</button>' +
+      '</div>' +
       '<div class="ie-ai-foot">' +
-        '<textarea id="ie-ai-input" placeholder="e.g. Change mathematical to english, or highlight text to rewrite…"></textarea>' +
+        '<input type="file" id="ie-ai-file" accept="image/*" style="display:none;" />' +
+        '<button type="button" id="ie-ai-attach" class="ie-ai-iconbtn" style="height:36px;width:34px;flex-shrink:0;" title="Attach an image to read, transcribe, or insert into the document">&#128444;</button>' +
+        '<textarea id="ie-ai-input" placeholder="Read, edit, replace, or delete anything (e.g. Change A to B, Delete X)…"></textarea>' +
         '<button type="button" id="ie-ai-send">Apply</button>' +
       '</div>';
 
@@ -1467,12 +1662,70 @@
     var msgsBox = win.querySelector('#ie-ai-msgs');
     var inputEl = win.querySelector('#ie-ai-input');
     var sendBtn = win.querySelector('#ie-ai-send');
+    var attachBtn = win.querySelector('#ie-ai-attach');
+    var fileInput = win.querySelector('#ie-ai-file');
+    var imgPrevBar = win.querySelector('#ie-ai-img-preview');
+    var imgThumb = win.querySelector('#ie-ai-img-thumb');
+    var imgNameEl = win.querySelector('#ie-ai-img-name');
+    var imgInsertBtn = win.querySelector('#ie-ai-img-insert');
+    var imgClearBtn = win.querySelector('#ie-ai-img-clear');
+
+    function clearPendingImage() {
+      pendingImageDataUrl = '';
+      pendingImageName = '';
+      imgPrevBar.style.display = 'none';
+      imgThumb.src = '';
+      fileInput.value = '';
+    }
+
+    attachBtn.addEventListener('click', function () { fileInput.click(); });
+    fileInput.addEventListener('change', function () {
+      var f = fileInput.files && fileInput.files[0];
+      if (!f) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        pendingImageDataUrl = String(reader.result || '');
+        pendingImageName = f.name || 'image';
+        imgThumb.src = pendingImageDataUrl;
+        imgNameEl.textContent = pendingImageName;
+        imgPrevBar.style.display = 'flex';
+        inputEl.focus();
+      };
+      reader.readAsDataURL(f);
+    });
+    imgClearBtn.addEventListener('click', clearPendingImage);
+    imgInsertBtn.addEventListener('click', async function () {
+      if (!pendingImageDataUrl) return;
+      var res = await insertImageToDocument(pendingImageDataUrl, detectEditorType());
+      addMsg('bot', res.summary || (res.ok ? 'Inserted image into document.' : 'Could not insert image.'));
+      if (res.ok) clearPendingImage();
+    });
+
+    function renderQuickChips() {
+      quickBox.innerHTML = '';
+      preset.quick.forEach(function (q) {
+        var chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'ie-ai-chip';
+        chip.textContent = q.label;
+        chip.addEventListener('click', function () {
+          inputEl.value = q.prompt;
+          inputEl.focus();
+        });
+        quickBox.appendChild(chip);
+      });
+    }
 
     badgeEl.textContent = preset.badge;
+    renderQuickChips();
 
     function refreshSelectionBadge() {
-      kind = detectEditorType();
-      preset = PROMPTS[kind] || PROMPTS.general;
+      var nextKind = detectEditorType();
+      if (nextKind !== kind) {
+        kind = nextKind;
+        preset = PROMPTS[kind] || PROMPTS.general;
+        renderQuickChips();
+      }
       badgeEl.textContent = preset.badge;
       return readDocumentSelection().then(function (sel) {
         cachedSelection = sel;
@@ -1516,18 +1769,6 @@
       win.classList.remove('open');
     });
 
-    preset.quick.forEach(function (q) {
-      var chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'ie-ai-chip';
-      chip.textContent = q.label;
-      chip.addEventListener('click', function () {
-        inputEl.value = q.prompt;
-        inputEl.focus();
-      });
-      quickBox.appendChild(chip);
-    });
-
     function addMsg(role, text, opts) {
       opts = opts || {};
       var div = document.createElement('div');
@@ -1545,7 +1786,7 @@
           applyBtn.className = 'ie-ai-act primary';
           applyBtn.textContent = opts.applied ? 'Applied ✓ (Re-apply)' : 'Apply to document';
           applyBtn.addEventListener('click', async function () {
-            var res = await executeEditAction(opts.actionObj, kind);
+            var res = await executeEditAction(opts.actionObj, detectEditorType());
             applyBtn.textContent = res.ok ? 'Applied ✓' : ('Could not apply: ' + (res.summary || 'try Copy'));
           });
           acts.appendChild(applyBtn);
@@ -1582,16 +1823,31 @@
       return { div: div, body: body };
     }
 
-    addMsg('bot', 'Highlight text to rewrite it, or simply ask me to edit anywhere in the document (e.g. "change mathematical to english"). Press Ctrl+Z anytime to undo!');
+    addMsg('bot', 'Read, edit, replace, or delete anything across Word, Excel, Presentation, PDF, and Images (e.g. "Change Erhuhu Otega to Kelly Ibama" or "Delete …"). Press Ctrl+Z anytime to undo!');
 
     async function send() {
       var instruction = inputEl.value.trim();
-      if (!instruction) return;
+      var attachedUrl = pendingImageDataUrl;
+      var attachedLabel = pendingImageName;
+      if (!instruction && !attachedUrl) return;
       inputEl.value = '';
+      if (attachedUrl) clearPendingImage();
+
+      kind = detectEditorType();
+      preset = PROMPTS[kind] || PROMPTS.general;
+      badgeEl.textContent = preset.badge;
+
+      // Direct image insertion shortcut if user attached an image and asks to insert/add/place it
+      if (attachedUrl && (!instruction || /^(insert|add|place|put)\b/i.test(instruction))) {
+        addMsg('user', (instruction || 'Insert image') + ' [' + attachedLabel + ']');
+        var insRes = await insertImageToDocument(attachedUrl, kind);
+        addMsg('bot', insRes.summary || (insRes.ok ? 'Inserted image into document.' : 'Could not insert image.'));
+        return;
+      }
 
       var liveSel = await readDocumentSelection();
       var sel = liveSel || cachedSelection;
-      addMsg('user', instruction + (sel ? '\n[Selection: "' + (sel.length > 60 ? sel.slice(0, 60) + '…' : sel) + '"]' : ''));
+      addMsg('user', instruction + (sel ? '\n[Selection: "' + (sel.length > 60 ? sel.slice(0, 60) + '…' : sel) + '"]' : '') + (attachedUrl ? '\n[Image: ' + attachedLabel + ']' : ''));
 
       var cfg = loadConfig();
       var p = getProvider(cfg.provider || 'openai');
@@ -1602,59 +1858,99 @@
         return;
       }
 
+      var endpoint = useManaged ? '/elixir-ai/v1/chat/completions' : (cfg.baseUrl.replace(/\/+$/, '') + '/chat/completions');
+      var isLocalProvider = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(endpoint);
+      if (!isLocalProvider && typeof navigator !== 'undefined' && navigator.onLine === false) {
+        addMsg('bot', 'You are currently offline. ieWorkspace lets you edit documents offline, but cloud AI features require an internet connection (or a local Ollama model in File → AI).');
+        return;
+      }
+
       var directMode = directChk.checked;
-      var docContext = (!sel && directMode) ? await readDocumentContext(kind) : '';
+      var docContext = !sel ? await readDocumentContext(kind) : '';
       var sysPrompt = !directMode ? preset.chatSystem : (sel ? preset.selectionSystem : preset.docSystem);
-      var userContent = sel
+      var userText = sel
         ? ('Highlighted text:\n"""\n' + sel + '\n"""\n\nInstruction: ' + instruction)
         : (docContext
             ? ('Current document text:\n"""\n' + docContext + '\n"""\n\nInstruction: ' + instruction)
             : instruction);
 
-      history.push({ role: 'user', content: userContent });
+      // Include visual page/image context when user attached an image, asks about visuals/images, or page has little selectable text (scanned PDF)
+      var wantsVisual = !!attachedUrl ||
+        /\b(image|photo|picture|logo|chart|diagram|screenshot|scan|scanned|visual|banner|letterhead|color|colour|look|see|read this)\b/i.test(instruction) ||
+        (!sel && docContext.length < 40);
+      var visualDataUrl = attachedUrl || (wantsVisual ? captureDocumentVisual() : '');
+
+      var currentUserMessage = visualDataUrl
+        ? {
+            role: 'user',
+            content: [
+              { type: 'text', text: userText },
+              { type: 'image_url', image_url: { url: visualDataUrl } }
+            ]
+          }
+        : { role: 'user', content: userText };
+
+      history.push({ role: 'user', content: userText });
       var thinking = addMsg('bot', directMode ? 'Editing document…' : 'Thinking…');
       sendBtn.disabled = true;
 
       try {
-        var endpoint = useManaged ? '/elixir-ai/v1/chat/completions' : (cfg.baseUrl.replace(/\/+$/, '') + '/chat/completions');
         var headers = { 'Content-Type': 'application/json' };
         if (!useManaged && cfg.apiKey) headers['Authorization'] = 'Bearer ' + cfg.apiKey;
 
-        var res = await fetch(endpoint, {
-          method: 'POST',
-          headers: headers,
-          body: JSON.stringify({
-            model: cfg.model || p.models[0],
-            messages: [{ role: 'system', content: sysPrompt }].concat(history.slice(-6))
-          })
-        });
-        var data = await res.json();
-        if (!res.ok) throw new Error((data && data.error && data.error.message) || ('HTTP ' + res.status));
-        var rawReply = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '';
+        var priorHistory = history.slice(-6, -1);
+        var modelName = cfg.model || p.models[0];
+
+        async function callAi(msgObj) {
+          var r = await fetch(endpoint, {
+            method: 'POST',
+            headers: headers,
+            body: JSON.stringify({
+              model: modelName,
+              messages: [{ role: 'system', content: sysPrompt }].concat(priorHistory).concat([msgObj])
+            })
+          });
+          var d = await r.json().catch(function () { return {}; });
+          return { res: r, data: d };
+        }
+
+        var out = await callAi(currentUserMessage);
+        // Graceful fallback if the selected model is text-only and rejects image_url
+        if (!out.res.ok && visualDataUrl && (out.res.status === 400 || out.res.status === 422)) {
+          out = await callAi({ role: 'user', content: userText });
+        }
+
+        if (!out.res.ok) throw new Error((out.data && out.data.error && out.data.error.message) || ('HTTP ' + out.res.status));
+        var rawReply = (out.data.choices && out.data.choices[0] && out.data.choices[0].message && out.data.choices[0].message.content) || '';
         history.push({ role: 'assistant', content: rawReply });
 
         thinking.div.remove();
 
         if (!directMode) {
-          appendJournal({ when: new Date().toLocaleString(), editor: preset.badge, model: cfg.model || p.models[0], instruction: instruction, result: 'chat' });
+          appendJournal({ when: new Date().toLocaleString(), editor: preset.badge, model: modelName, instruction: instruction, result: 'chat' });
           addMsg('bot', rawReply.trim() || 'No response received.', { actionObj: { action: 'insert', text: rawReply.trim() }, applied: false });
           return;
         }
 
         var actionObj = parseAiAction(rawReply, !!sel);
         if (actionObj.action === 'reply') {
-          appendJournal({ when: new Date().toLocaleString(), editor: preset.badge, model: cfg.model || p.models[0], instruction: instruction, result: 'replied' });
+          appendJournal({ when: new Date().toLocaleString(), editor: preset.badge, model: modelName, instruction: instruction, result: 'replied' });
           addMsg('bot', actionObj.text || rawReply.trim());
         } else {
           var applyRes = await executeEditAction(actionObj, kind);
-          appendJournal({ when: new Date().toLocaleString(), editor: preset.badge, model: cfg.model || p.models[0], instruction: instruction, result: applyRes.ok ? 'applied' : 'failed' });
-          var displayMsg = actionObj.action === 'replace'
-            ? (applyRes.summary || ('Replaced "' + actionObj.find + '" → "' + actionObj.replace + '"'))
+          appendJournal({ when: new Date().toLocaleString(), editor: preset.badge, model: modelName, instruction: instruction, result: applyRes.ok ? 'applied' : 'failed' });
+          var displayMsg = (actionObj.action === 'replace' || actionObj.action === 'delete')
+            ? (applyRes.summary || (actionObj.action === 'delete' ? 'Deleted content.' : ('Replaced "' + actionObj.find + '" → "' + actionObj.replace + '"')))
             : (actionObj.text || rawReply.trim());
           addMsg('bot', displayMsg, { actionObj: actionObj, applied: !!applyRes.ok });
         }
       } catch (err) {
-        thinking.body.textContent = 'AI request failed: ' + (err && err.message ? err.message : String(err));
+        var msg = err && err.message ? err.message : String(err);
+        if (!isLocalProvider && /failed to fetch|networkerror|load failed/i.test(msg)) {
+          thinking.body.textContent = 'Could not reach the AI service. Please check your internet connection (offline document editing still works, and local Ollama works offline).';
+        } else {
+          thinking.body.textContent = 'AI request failed: ' + msg;
+        }
       } finally {
         sendBtn.disabled = false;
         msgsBox.scrollTop = msgsBox.scrollHeight;
