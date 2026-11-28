@@ -840,7 +840,6 @@
             if (mc && mc.mode && mc.mode.isPDFEdit) isEdit = true;
           } catch (e) {}
           if (isEdit) {
-            try { if (typeof ed.asc_EditPage === 'function') ed.asc_EditPage(); } catch (e) {}
             return resolve();
           }
           var done = false;
@@ -999,50 +998,85 @@
     }
   }
 
+  function makeSearchSettings(w, needle) {
+    var CSearch = (w && w.AscCommon && w.AscCommon.CSearchSettings) || (w && w.Asc && w.Asc.CSearchSettings);
+    if (typeof CSearch === 'function') {
+      var inst = new CSearch();
+      if (typeof inst.put_Text === 'function') inst.put_Text(needle);
+      else if (typeof inst.SetText === 'function') inst.SetText(needle);
+      if (typeof inst.put_MatchCase === 'function') inst.put_MatchCase(false);
+      else if (typeof inst.SetMatchCase === 'function') inst.SetMatchCase(false);
+      if (typeof inst.put_WholeWords === 'function') inst.put_WholeWords(false);
+      else if (typeof inst.SetWholeWords === 'function') inst.SetWholeWords(false);
+      return inst;
+    }
+    return {
+      Text: needle,
+      MatchCase: false,
+      WholeWords: false,
+      GetText: function () { return this.Text; },
+      SetText: function (v) { this.Text = v; },
+      get_Text: function () { return this.Text; },
+      put_Text: function (v) { this.Text = v; },
+      IsMatchCase: function () { return this.MatchCase; },
+      SetMatchCase: function (v) { this.MatchCase = !!v; },
+      get_MatchCase: function () { return this.MatchCase; },
+      put_MatchCase: function (v) { this.MatchCase = !!v; },
+      IsWholeWords: function () { return this.WholeWords; },
+      SetWholeWords: function (v) { this.WholeWords = !!v; },
+      get_WholeWords: function () { return this.WholeWords; },
+      put_WholeWords: function (v) { this.WholeWords = !!v; }
+    };
+  }
+
   function replaceViaNativeSearch(w, ed, findStr, repStr) {
     try {
-      var CSearch = (w && w.AscCommon && w.AscCommon.CSearchSettings) || (w && w.Asc && w.Asc.CSearchSettings);
-      if (typeof CSearch !== 'function' || typeof ed.asc_replaceText !== 'function') {
-        return { ok: false, count: 0 };
-      }
       var candidates = [String(findStr)];
       var trimmed = String(findStr).trim();
       if (trimmed && trimmed !== candidates[0]) candidates.push(trimmed);
       var collapsed = trimmed.replace(/\s+/g, ' ');
       if (collapsed && candidates.indexOf(collapsed) === -1) candidates.push(collapsed);
 
-      for (var i = 0; i < candidates.length; i++) {
-        var needle = candidates[i];
-        if (!needle) continue;
-        var s = new CSearch();
-        if (typeof s.put_Text === 'function') s.put_Text(needle);
-        if (typeof s.put_MatchCase === 'function') s.put_MatchCase(false);
-        if (typeof s.put_WholeWords === 'function') s.put_WholeWords(false);
+      if (typeof ed.asc_replaceText === 'function') {
+        for (var i = 0; i < candidates.length; i++) {
+          var needle = candidates[i];
+          if (!needle) continue;
+          var s = makeSearchSettings(w, needle);
 
-        var count = 0;
-        try {
-          if (typeof ed.asc_findText === 'function') {
-            count = Number(ed.asc_findText(s, true) || 0);
-          } else if (ed.WordControl && ed.WordControl.m_oLogicDocument && typeof ed.WordControl.m_oLogicDocument.Search === 'function') {
-            var se = ed.WordControl.m_oLogicDocument.Search(s);
-            count = Number((se && se.Count) || 0);
-          }
-        } catch (e1) {}
-
-        if (count > 0) {
-          ed.asc_replaceText(s, repStr, true);
-          try { if (typeof ed.asc_endFindText === 'function') ed.asc_endFindText(); } catch (e2) {}
+          var count = 0;
           try {
-            if (ed.WordControl && ed.WordControl.m_oLogicDocument) {
-              if (typeof ed.WordControl.m_oLogicDocument.Document_UpdateInterfaceState === 'function') ed.WordControl.m_oLogicDocument.Document_UpdateInterfaceState();
-              if (typeof ed.WordControl.m_oLogicDocument.Document_UpdateSelectionState === 'function') ed.WordControl.m_oLogicDocument.Document_UpdateSelectionState();
+            if (typeof ed.asc_findText === 'function') {
+              count = Number(ed.asc_findText(s, true) || 0);
+            } else if (ed.WordControl && ed.WordControl.m_oLogicDocument && typeof ed.WordControl.m_oLogicDocument.Search === 'function') {
+              var se = ed.WordControl.m_oLogicDocument.Search(s);
+              count = Number((se && se.Count) || 0);
             }
-            if (ed.WordControl && typeof ed.WordControl.OnUpdateOverlay === 'function') ed.WordControl.OnUpdateOverlay();
-          } catch (e3) {}
-          return { ok: true, count: count };
+          } catch (e1) {}
+
+          if (count > 0) {
+            ed.asc_replaceText(s, repStr, true);
+            try { if (typeof ed.asc_endFindText === 'function') ed.asc_endFindText(); } catch (e2) {}
+            try {
+              if (ed.WordControl && ed.WordControl.m_oLogicDocument) {
+                if (typeof ed.WordControl.m_oLogicDocument.Document_UpdateInterfaceState === 'function') ed.WordControl.m_oLogicDocument.Document_UpdateInterfaceState();
+                if (typeof ed.WordControl.m_oLogicDocument.Document_UpdateSelectionState === 'function') ed.WordControl.m_oLogicDocument.Document_UpdateSelectionState();
+              }
+              if (ed.WordControl && typeof ed.WordControl.OnUpdateOverlay === 'function') ed.WordControl.OnUpdateOverlay();
+            } catch (e3) {}
+            return { ok: true, count: count };
+          }
         }
+        try { if (typeof ed.asc_endFindText === 'function') ed.asc_endFindText(); } catch (e4) {}
       }
-      try { if (typeof ed.asc_endFindText === 'function') ed.asc_endFindText(); } catch (e4) {}
+
+      // Fallback: invoke the editor's native SearchPanel controller directly
+      var app = w && (w.PDFE || w.PE || w.DE);
+      var ctrl = app && app.getController && app.getController('Common.Controllers.SearchPanel');
+      if (ctrl && typeof ctrl.onQueryReplaceAll === 'function' && trimmed) {
+        ctrl.onQueryReplaceAll(trimmed, repStr);
+        return { ok: true, count: 1 };
+      }
+
       return { ok: false, count: 0 };
     } catch (e) {
       return { ok: false, count: 0 };
