@@ -1002,17 +1002,51 @@
   function replaceViaNativeSearch(w, ed, findStr, repStr) {
     try {
       var CSearch = (w && w.AscCommon && w.AscCommon.CSearchSettings) || (w && w.Asc && w.Asc.CSearchSettings);
-      if (typeof CSearch === 'function' && typeof ed.asc_replaceText === 'function') {
+      if (typeof CSearch !== 'function' || typeof ed.asc_replaceText !== 'function') {
+        return { ok: false, count: 0 };
+      }
+      var candidates = [String(findStr)];
+      var trimmed = String(findStr).trim();
+      if (trimmed && trimmed !== candidates[0]) candidates.push(trimmed);
+      var collapsed = trimmed.replace(/\s+/g, ' ');
+      if (collapsed && candidates.indexOf(collapsed) === -1) candidates.push(collapsed);
+
+      for (var i = 0; i < candidates.length; i++) {
+        var needle = candidates[i];
+        if (!needle) continue;
         var s = new CSearch();
-        if (typeof s.put_Text === 'function') s.put_Text(findStr);
+        if (typeof s.put_Text === 'function') s.put_Text(needle);
         if (typeof s.put_MatchCase === 'function') s.put_MatchCase(false);
         if (typeof s.put_WholeWords === 'function') s.put_WholeWords(false);
-        ed.asc_replaceText(s, repStr, true);
-        try { if (typeof ed.asc_endFindText === 'function') ed.asc_endFindText(); } catch (e2) {}
-        return true;
+
+        var count = 0;
+        try {
+          if (typeof ed.asc_findText === 'function') {
+            count = Number(ed.asc_findText(s, true) || 0);
+          } else if (ed.WordControl && ed.WordControl.m_oLogicDocument && typeof ed.WordControl.m_oLogicDocument.Search === 'function') {
+            var se = ed.WordControl.m_oLogicDocument.Search(s);
+            count = Number((se && se.Count) || 0);
+          }
+        } catch (e1) {}
+
+        if (count > 0) {
+          ed.asc_replaceText(s, repStr, true);
+          try { if (typeof ed.asc_endFindText === 'function') ed.asc_endFindText(); } catch (e2) {}
+          try {
+            if (ed.WordControl && ed.WordControl.m_oLogicDocument) {
+              if (typeof ed.WordControl.m_oLogicDocument.Document_UpdateInterfaceState === 'function') ed.WordControl.m_oLogicDocument.Document_UpdateInterfaceState();
+              if (typeof ed.WordControl.m_oLogicDocument.Document_UpdateSelectionState === 'function') ed.WordControl.m_oLogicDocument.Document_UpdateSelectionState();
+            }
+            if (ed.WordControl && typeof ed.WordControl.OnUpdateOverlay === 'function') ed.WordControl.OnUpdateOverlay();
+          } catch (e3) {}
+          return { ok: true, count: count };
+        }
       }
-    } catch (e) {}
-    return false;
+      try { if (typeof ed.asc_endFindText === 'function') ed.asc_endFindText(); } catch (e4) {}
+      return { ok: false, count: 0 };
+    } catch (e) {
+      return { ok: false, count: 0 };
+    }
   }
 
   function pasteTextUniversal(w, ed, text) {
@@ -1136,15 +1170,21 @@
             });
             return;
           }
-          // Presentation (.pptx) & PDF (.pdf in Edit PDF mode) — native AscCommon.CSearchSettings + asc_replaceText!
-          var replacedAny = false;
+          // Presentation (.pptx) & PDF (.pdf in Edit PDF mode) — scan every text box on every page via AscCommon.CSearchSettings + asc_replaceText!
+          var totalReplaced = 0;
           for (var pi = 0; pi < pairs.length; pi++) {
-            if (replaceViaNativeSearch(w, ed, pairs[pi].find, pairs[pi].replace)) replacedAny = true;
+            var rInfo = replaceViaNativeSearch(w, ed, pairs[pi].find, pairs[pi].replace);
+            if (rInfo && rInfo.ok) totalReplaced += (rInfo.count || 1);
           }
-          if (replacedAny) {
-            return resolve({ ok: true, summary: summaryLabel });
+          if (totalReplaced > 0) {
+            var detailedSummary = pairs.length === 1
+              ? (pairs[0].replace === ''
+                  ? ('Deleted ' + totalReplaced + ' occurrence' + (totalReplaced === 1 ? '' : 's') + ' of "' + pairs[0].find + '".')
+                  : ('Replaced ' + totalReplaced + ' occurrence' + (totalReplaced === 1 ? '' : 's') + ' of "' + pairs[0].find + '" with "' + pairs[0].replace + '".'))
+              : ('Replaced ' + totalReplaced + ' occurrence' + (totalReplaced === 1 ? '' : 's') + ' across the document.');
+            return resolve({ ok: true, summary: detailedSummary });
           }
-          return resolve({ ok: false, summary: 'Could not replace text in this document (make sure Edit PDF mode is active).' });
+          return resolve({ ok: false, summary: 'Could not find "' + pairs[0].find + '" in the editable text boxes (make sure Edit PDF is enabled).' });
         }
 
         // Action 2: Replace highlighted selection or insert/write text at cursor (or specific Excel cell)
@@ -1921,13 +1961,16 @@
       }
 
       var directMode = directChk.checked;
-      var docContext = !sel ? await readDocumentContext(kind) : '';
-      var sysPrompt = !directMode ? preset.chatSystem : (sel ? preset.selectionSystem : preset.docSystem);
-      var userText = sel
+      // If the user explicitly asks to rename/replace/change/delete across the document, ALWAYS use full-document scan mode (even if text was previously highlighted)
+      var isDocWideEdit = /\b(rename|replace|change|swap|substitute|update|delete|remove)\b/i.test(instruction);
+      var useSelectionMode = !!sel && !isDocWideEdit;
+      var docContext = !useSelectionMode ? await readDocumentContext(kind) : '';
+      var sysPrompt = !directMode ? preset.chatSystem : (useSelectionMode ? preset.selectionSystem : preset.docSystem);
+      var userText = useSelectionMode
         ? ('Highlighted text:\n"""\n' + sel + '\n"""\n\nInstruction: ' + instruction)
         : (docContext
-            ? ('Current document text:\n"""\n' + docContext + '\n"""\n\nInstruction: ' + instruction)
-            : instruction);
+            ? ('Current document text:\n"""\n' + docContext + '\n"""\n\nInstruction: ' + instruction + (sel ? ('\n(Currently selected text: "' + sel + '")') : ''))
+            : (instruction + (sel ? ('\n(Currently selected text: "' + sel + '")') : '')));
 
       // Include visual page/image context when user attached an image, asks about visuals/images, or page has little selectable text (scanned PDF)
       var wantsVisual = !!attachedUrl ||
@@ -1987,7 +2030,11 @@
           return;
         }
 
-        var actionObj = parseAiAction(rawReply, !!sel);
+        var actionObj = parseAiAction(rawReply, useSelectionMode);
+        // In PDF and Presentation, clicking into the AI chat box blurs the text box, so replacing a selection MUST use in-place text-box search-and-replace instead of pasting a floating box!
+        if (useSelectionMode && (kind === 'pdf' || kind === 'slide') && actionObj.action === 'insert' && sel) {
+          actionObj = { action: 'replace', find: sel, replace: actionObj.text || '' };
+        }
         if (actionObj.action === 'reply') {
           appendJournal({ when: new Date().toLocaleString(), editor: preset.badge, model: modelName, instruction: instruction, result: 'replied' });
           addMsg('bot', actionObj.text || rawReply.trim());
