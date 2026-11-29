@@ -860,7 +860,13 @@ async function start() {
   fonts.configure({cacheDir:path.join(app.getPath('userData'),'font-index'),bundled:assets,bundleIdentity:assetIdentity});
   const ses=session.fromPartition((captureOptions?'elixiroffice-capture-':'persist:elixiroffice-desktop-')+assetIdentity);
   ses.protocol.handle(resources.SCHEME,await resources.createHandler(assets,__dirname,resources.createFileFetch({net,session,capture:!!captureOptions,identity:assetIdentity})));
-  ses.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*','ftp://*/*','file://*/*']},(_details,callback)=>callback({cancel:true}));
+  ses.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*','ftp://*/*','file://*/*']},(details,callback)=>{
+   // Allow renderer fetch/XHR calls to HTTPS (ieWorkspace online sign-in & cloud AI providers) and local Ollama/preview servers,
+   // while still blocking external page navigations, scripts, frames, and non-localhost HTTP.
+   const isApiCall=details.resourceType==='xhr'||details.resourceType==='other';
+   const allow=isApiCall&&(/^https:\/\//i.test(details.url)||/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(details.url));
+   callback({cancel:!allow});
+  });
   ses.setPermissionCheckHandler(()=>false);
   ses.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
   ses.on('will-download',event=>event.preventDefault());
