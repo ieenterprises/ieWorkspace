@@ -134,10 +134,31 @@
       color: #64748b;
       line-height: 1.45;
     }
+    .back-home {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 12px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+      color: #334155;
+      font-size: 12.5px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: background .15s, border-color .15s, color .15s;
+    }
+    .back-home:hover {
+      background: #eef6fb;
+      border-color: #bae6fd;
+      color: #0082c9;
+    }
   </style>
 </head>
 <body>
   <main class="card">
+    <a class="back-home" id="back-home-btn" href="/welcome">&larr; Back to Home</a>
     <div class="brand">
       <img src="/elixir/brand/icon-192.png" alt="ieWorkspace" />
       <h1>ieWorkspace</h1>
@@ -172,6 +193,10 @@
 
   <script>
     (function () {
+      if (/;\s*wv\)/i.test(navigator.userAgent || '')) {
+        var bh = document.getElementById('back-home-btn');
+        if (bh) bh.style.display = 'none';
+      }
       var mode = (window.location.hash === '#signup' || window.location.pathname === '/signup') ? 'signup' : 'login';
       var tabLogin = document.getElementById('tab-login');
       var tabSignup = document.getElementById('tab-signup');

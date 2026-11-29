@@ -694,7 +694,7 @@
                 fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' })
                   .finally(function () {
                     try { localStorage.removeItem('ieworkspace-user'); } catch (e) {}
-                    window.location.replace('/login');
+                    window.location.replace(/;\s*wv\)/i.test(navigator.userAgent || '') ? '/login' : '/welcome');
                   });
               });
               panel.appendChild(box);
