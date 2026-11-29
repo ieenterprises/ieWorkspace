@@ -28,8 +28,12 @@
       '.ie-sc-btn.primary:hover{background:#006da8;}' +
       '.ie-sc-btn:disabled{opacity:.5;cursor:not-allowed;}' +
       '.ie-sc-stage{flex:1 1 auto;position:relative;overflow:auto;display:flex;align-items:center;justify-content:center;background:#f5f7fa;padding:14px;}' +
-      '.ie-sc-video{max-width:100%;max-height:100%;border-radius:14px;background:#0f172a;object-fit:contain;box-shadow:0 10px 30px rgba(15,23,42,.14);}' +
-      '.ie-sc-guide{position:absolute;inset:10% 10%;border:2px dashed rgba(0,130,201,.75);border-radius:14px;pointer-events:none;}' +
+      '.ie-sc-cam-frame{position:relative;overflow:hidden;border-radius:14px;background:#0f172a;box-shadow:0 10px 30px rgba(15,23,42,.14);display:flex;align-items:center;justify-content:center;transition:width .2s ease,height .2s ease;}' +
+      '.ie-sc-cam-frame.portrait{aspect-ratio:210/297;height:min(calc(100dvh - 180px),760px);max-width:100%;width:auto;}' +
+      '.ie-sc-cam-frame.landscape{aspect-ratio:297/210;width:min(calc(100vw - 48px),820px);max-height:calc(100dvh - 180px);height:auto;}' +
+      '.ie-sc-video{width:100%;height:100%;object-fit:cover;display:block;}' +
+      '.ie-sc-guide{position:absolute;inset:5.5% 6.5%;border:2px dashed rgba(0,130,201,.88);border-radius:10px;pointer-events:none;}' +
+      '.ie-sc-orient-badge{position:absolute;top:10px;left:10px;padding:4px 9px;border-radius:999px;background:rgba(15,23,42,.62);color:#fff;font:600 11px/1 system-ui,sans-serif;letter-spacing:.02em;pointer-events:none;backdrop-filter:blur(4px);}' +
       '.ie-sc-crop-wrap{position:relative;display:inline-block;max-width:100%;max-height:100%;touch-action:none;user-select:none;box-shadow:0 10px 30px rgba(15,23,42,.14);border-radius:8px;}' +
       '.ie-sc-crop-wrap canvas{display:block;max-width:100%;max-height:calc(100dvh - 260px);border-radius:8px;}' +
       '.ie-sc-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;border-radius:8px;}' +
@@ -433,6 +437,7 @@
     var combineItems = []; // [{ name, ext, file?, serverName? }]
     var activeStream = null;
     var facingMode = 'environment';
+    var camOrientation = 'portrait'; // 'portrait' (A4 210x297) or 'landscape' (A4 297x210)
     var currentSourceImg = null;
     var currentRotation = 0;
     var currentFilter = 'doc';
@@ -551,28 +556,65 @@
     fileGal.addEventListener('change', function () { if (fileGal.files && fileGal.files[0]) loadFileForCrop(fileGal.files[0]); fileGal.value = ''; });
 
     /* ---- TAB 1: SCAN (Camera -> 4-Point Perspective Crop & Straighten -> Save) ---- */
+    function orientBtnHtml() {
+      if (camOrientation === 'portrait') {
+        return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3" width="12" height="18" rx="2"/></svg><span>Portrait</span>';
+      }
+      return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/></svg><span>Landscape</span>';
+    }
+
     function showCameraView() {
       stopStream();
-      stageEl.innerHTML = '<video class="ie-sc-video" id="ie-sc-video" autoplay playsinline muted></video><div class="ie-sc-guide"></div>';
+      stageEl.innerHTML =
+        '<div class="ie-sc-cam-frame ' + camOrientation + '" id="ie-sc-cam-frame">' +
+          '<video class="ie-sc-video" id="ie-sc-video" autoplay playsinline muted></video>' +
+          '<div class="ie-sc-guide"></div>' +
+          '<span class="ie-sc-orient-badge" id="ie-sc-orient-badge">' + (camOrientation === 'portrait' ? 'A4 Portrait' : 'A4 Landscape') + '</span>' +
+        '</div>';
       barEl.innerHTML =
         '<button type="button" class="ie-sc-btn" id="ie-sc-pick-gal">Gallery</button>' +
         '<button type="button" class="ie-sc-shutter" id="ie-sc-snap" title="Capture page"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></button>' +
         '<button type="button" class="ie-sc-btn" id="ie-sc-flip">Flip Camera</button>' +
-        '<button type="button" class="ie-sc-btn" id="ie-sc-native-cam">Phone Camera</button>';
+        '<button type="button" class="ie-sc-btn" id="ie-sc-orient" title="Switch A4 Portrait / Landscape">' + orientBtnHtml() + '</button>';
 
+      var frameEl = stageEl.querySelector('#ie-sc-cam-frame');
+      var badgeEl = stageEl.querySelector('#ie-sc-orient-badge');
       var video = stageEl.querySelector('#ie-sc-video');
+      var orientBtn = barEl.querySelector('#ie-sc-orient');
+
       barEl.querySelector('#ie-sc-pick-gal').addEventListener('click', function () { fileGal.click(); });
-      barEl.querySelector('#ie-sc-native-cam').addEventListener('click', function () { fileCam.click(); });
       barEl.querySelector('#ie-sc-flip').addEventListener('click', function () {
         facingMode = facingMode === 'environment' ? 'user' : 'environment';
         showCameraView();
       });
+      orientBtn.addEventListener('click', function () {
+        camOrientation = camOrientation === 'portrait' ? 'landscape' : 'portrait';
+        if (frameEl) {
+          frameEl.className = 'ie-sc-cam-frame ' + camOrientation;
+        }
+        if (badgeEl) {
+          badgeEl.textContent = camOrientation === 'portrait' ? 'A4 Portrait' : 'A4 Landscape';
+        }
+        orientBtn.innerHTML = orientBtnHtml();
+      });
 
       barEl.querySelector('#ie-sc-snap').addEventListener('click', function () {
         if (!video || !video.videoWidth) { fileCam.click(); return; }
+        // Crop the captured video frame to match the exact visible A4 Portrait or Landscape frame
+        var vw = video.videoWidth, vh = video.videoHeight;
+        var vidRatio = vw / vh;
+        var targetRatio = camOrientation === 'portrait' ? (210 / 297) : (297 / 210);
+        var sx = 0, sy = 0, sw = vw, sh = vh;
+        if (vidRatio > targetRatio) {
+          sw = Math.round(vh * targetRatio);
+          sx = Math.round((vw - sw) / 2);
+        } else {
+          sh = Math.round(vw / targetRatio);
+          sy = Math.round((vh - sh) / 2);
+        }
         var c = document.createElement('canvas');
-        c.width = video.videoWidth; c.height = video.videoHeight;
-        c.getContext('2d').drawImage(video, 0, 0);
+        c.width = sw; c.height = sh;
+        c.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, sw, sh);
         var img = new Image();
         img.onload = function () {
           stopStream();
@@ -586,8 +628,10 @@
       });
 
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        var idealW = camOrientation === 'portrait' ? 1080 : 1920;
+        var idealH = camOrientation === 'portrait' ? 1920 : 1080;
         navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: facingMode }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+          video: { facingMode: { ideal: facingMode }, width: { ideal: idealW }, height: { ideal: idealH } },
           audio: false
         }).then(function (stream) {
           activeStream = stream;
@@ -597,9 +641,9 @@
             '<div style="text-align:center;max-width:360px;padding:24px;">' +
               '<div style="font-size:40px;margin-bottom:10px;">&#128247;</div>' +
               '<h3 style="margin:0 0 8px;font-size:18px;">Scan a Document</h3>' +
-              '<p style="margin:0 0 18px;font-size:13.5px;color:#475569;line-height:1.5;">Tap <strong>Phone Camera</strong> to snap a photo or choose an image from your <strong>Gallery</strong>, then drag the 4 corners to straighten it.</p>' +
+              '<p style="margin:0 0 18px;font-size:13.5px;color:#475569;line-height:1.5;">Tap <strong>Camera</strong> to snap a photo or choose an image from your <strong>Gallery</strong>, then drag the 4 corners to straighten it.</p>' +
               '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">' +
-                '<button type="button" class="ie-sc-btn primary" id="ie-sc-fb-cam">Open Phone Camera</button>' +
+                '<button type="button" class="ie-sc-btn primary" id="ie-sc-fb-cam">Open Camera</button>' +
                 '<button type="button" class="ie-sc-btn" id="ie-sc-fb-gal">Choose from Gallery</button>' +
               '</div>' +
             '</div>';
