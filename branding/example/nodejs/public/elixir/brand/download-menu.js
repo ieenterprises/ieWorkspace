@@ -369,36 +369,246 @@
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (data) {
           if (!data || !data.authenticated || !data.user) return;
-          var u = data.user;
-          try { localStorage.setItem('ieworkspace-user', JSON.stringify(u)); } catch (e) {}
-          var initials = (u.name || u.email || 'U').trim().split(/\s+/).map(function (p) { return p[0]; }).join('').slice(0, 2).toUpperCase();
-          var btn = document.getElementById('account-btn');
-          if (btn) {
-            btn.title = u.name + ' (' + u.email + ')';
-            btn.setAttribute('aria-label', 'Account: ' + u.name);
-            var av = btn.querySelector('.avatar');
-            if (av) av.textContent = initials;
+          var currentUser = data.user;
+
+          function applyUserToHeader(u) {
+            currentUser = u;
+            try { localStorage.setItem('ieworkspace-user', JSON.stringify(u)); } catch (e) {}
+            var initials = (u.name || u.email || 'U').trim().split(/\s+/).map(function (p) { return p[0]; }).join('').slice(0, 2).toUpperCase();
+            var btn = document.getElementById('account-btn');
+            if (btn) {
+              btn.title = u.name + ' (' + u.email + ')';
+              btn.setAttribute('aria-label', 'Account: ' + u.name);
+              var av = btn.querySelector('.avatar');
+              if (av) av.textContent = initials;
+            }
+            var panel = document.getElementById('account-panel');
+            if (panel) {
+              var bigAv = panel.querySelector('.avatar, .acct-avatar');
+              if (bigAv) bigAv.textContent = initials;
+              var nameEl = panel.querySelector('.acct-name, strong, h2, h3');
+              if (nameEl) nameEl.textContent = u.name;
+              var subEl = panel.querySelector('.acct-sub');
+              if (subEl) subEl.textContent = u.email;
+              var footName = panel.querySelector('#ie-web-signout-name');
+              var footEmail = panel.querySelector('#ie-web-signout-email');
+              if (footName) footName.textContent = u.name;
+              if (footEmail) footEmail.textContent = u.email;
+            }
           }
-          // Add user info + Sign out button into the Account panel
-          var panel = document.getElementById('account-panel');
-          if (panel && !document.getElementById('ie-web-signout')) {
-            var box = document.createElement('div');
-            box.id = 'ie-web-signout';
-            box.style.cssText = 'margin-top:10px;padding-top:10px;border-top:1px solid #e5e7eb;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;';
-            box.innerHTML =
-              '<div style="min-width:0;overflow:hidden;"><div style="font-weight:600;color:#1d1d1f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div><div style="color:#64748b;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div></div>' +
-              '<button type="button" style="flex-shrink:0;height:30px;padding:0 12px;border:1px solid #fca5a5;border-radius:6px;background:#fff;color:#b91c1c;font-weight:600;font-size:12px;cursor:pointer;">Sign out</button>';
-            box.children[0].children[0].textContent = u.name;
-            box.children[0].children[1].textContent = u.email;
-            box.querySelector('button').addEventListener('click', function () {
-              fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' })
-                .finally(function () {
-                  try { localStorage.removeItem('ieworkspace-user'); } catch (e) {}
-                  window.location.replace('/login');
+
+          function openSubscriptionModal() {
+            var old = document.getElementById('ie-sub-modal');
+            if (old) old.remove();
+            var plan = (currentUser.subscription || 'free').toLowerCase();
+            var isPro = plan !== 'free';
+            var bg = document.createElement('div');
+            bg.id = 'ie-sub-modal';
+            bg.style.cssText = 'position:fixed;inset:0;z-index:2147483600;background:rgba(15,23,42,.48);display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;';
+            bg.innerHTML =
+              '<div style="width:440px;max-width:94vw;background:#fff;border-radius:14px;box-shadow:0 20px 50px rgba(0,0,0,.22);padding:24px;color:#1d1d1f;">' +
+                '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">' +
+                  '<h2 style="margin:0;font-size:19px;font-weight:700;">ieWorkspace Subscription</h2>' +
+                  '<button type="button" id="ie-sub-x" style="border:none;background:transparent;font-size:20px;cursor:pointer;color:#64748b;">&times;</button>' +
+                '</div>' +
+                '<div style="padding:12px 14px;border-radius:10px;background:#f0f7fc;border:1px solid #cfe4f5;margin-bottom:14px;">' +
+                  '<div style="font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#006da8;font-weight:700;">Current Plan</div>' +
+                  '<div style="font-size:17px;font-weight:700;margin-top:2px;">' + (isPro ? 'ieWorkspace Pro (Active)' : 'Free — Web Access Only') + '</div>' +
+                '</div>' +
+                '<p style="margin:0 0 14px;font-size:13.5px;line-height:1.5;color:#475569;">' +
+                  (isPro
+                    ? 'Your subscription is active. You have full access to ieWorkspace on Web as well as offline apps for Windows, macOS, Linux, and Android.'
+                    : 'Your account currently includes full Web access. An active subscription unlocks offline desktop & mobile apps (Windows, macOS, Linux, and Android) tied to your profile.') +
+                '</p>' +
+                '<div style="display:flex;justify-content:flex-end;gap:8px;">' +
+                  '<button type="button" id="ie-sub-close" style="height:36px;padding:0 16px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#1d1d1f;font-weight:600;font-size:13px;cursor:pointer;">Close</button>' +
+                '</div>' +
+              '</div>';
+            bg.addEventListener('click', function (e) { if (e.target === bg) bg.remove(); });
+            bg.querySelector('#ie-sub-x').addEventListener('click', function () { bg.remove(); });
+            bg.querySelector('#ie-sub-close').addEventListener('click', function () { bg.remove(); });
+            document.body.appendChild(bg);
+          }
+
+          function openEditProfileModal() {
+            var old = document.getElementById('ie-profile-modal');
+            if (old) old.remove();
+            var bg = document.createElement('div');
+            bg.id = 'ie-profile-modal';
+            bg.style.cssText = 'position:fixed;inset:0;z-index:2147483600;background:rgba(15,23,42,.48);display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;';
+            bg.innerHTML =
+              '<div style="width:440px;max-width:94vw;background:#fff;border-radius:14px;box-shadow:0 20px 50px rgba(0,0,0,.22);padding:24px;color:#1d1d1f;">' +
+                '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">' +
+                  '<h2 style="margin:0;font-size:19px;font-weight:700;">Edit Profile</h2>' +
+                  '<button type="button" id="ie-prof-x" style="border:none;background:transparent;font-size:20px;cursor:pointer;color:#64748b;">&times;</button>' +
+                '</div>' +
+                '<div id="ie-prof-msg" style="display:none;padding:9px 11px;border-radius:8px;font-size:12.5px;margin-bottom:12px;"></div>' +
+                '<form id="ie-prof-form" style="display:flex;flex-direction:column;gap:12px;">' +
+                  '<label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;color:#334155;">Full Name' +
+                    '<input id="ie-prof-name" type="text" required style="height:38px;padding:0 11px;border:1px solid #cbd5e1;border-radius:8px;font-size:13.5px;" />' +
+                  '</label>' +
+                  '<label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;color:#334155;">Email Address' +
+                    '<input id="ie-prof-email" type="email" required style="height:38px;padding:0 11px;border:1px solid #cbd5e1;border-radius:8px;font-size:13.5px;" />' +
+                  '</label>' +
+                  '<label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;color:#334155;">New Password <span style="font-weight:400;color:#64748b;">(optional — leave blank to keep current)</span>' +
+                    '<input id="ie-prof-pass" type="password" minlength="6" placeholder="At least 6 characters" style="height:38px;padding:0 11px;border:1px solid #cbd5e1;border-radius:8px;font-size:13.5px;" />' +
+                  '</label>' +
+                  '<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;margin-top:2px;">' +
+                    '<div style="font-size:12.5px;"><strong style="color:#1d1d1f;">Subscription:</strong> <span style="color:#006da8;font-weight:600;">' + ((currentUser.subscription || 'free').toLowerCase() === 'free' ? 'Free (Web)' : 'Pro (Web + Offline)') + '</span></div>' +
+                    '<button type="button" id="ie-prof-sub" style="height:30px;padding:0 12px;border:1px solid #0082c9;border-radius:6px;background:#fff;color:#0082c9;font-weight:600;font-size:12px;cursor:pointer;">Subscription</button>' +
+                  '</div>' +
+                  '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">' +
+                    '<button type="button" id="ie-prof-cancel" style="height:36px;padding:0 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#1d1d1f;font-weight:600;font-size:13px;cursor:pointer;">Cancel</button>' +
+                    '<button type="submit" id="ie-prof-save" style="height:36px;padding:0 18px;border:none;border-radius:8px;background:#0082c9;color:#fff;font-weight:600;font-size:13px;cursor:pointer;">Save changes</button>' +
+                  '</div>' +
+                '</form>' +
+              '</div>';
+            bg.querySelector('#ie-prof-name').value = currentUser.name || '';
+            bg.querySelector('#ie-prof-email').value = currentUser.email || '';
+            bg.addEventListener('click', function (e) { if (e.target === bg) bg.remove(); });
+            bg.querySelector('#ie-prof-x').addEventListener('click', function () { bg.remove(); });
+            bg.querySelector('#ie-prof-cancel').addEventListener('click', function () { bg.remove(); });
+            bg.querySelector('#ie-prof-sub').addEventListener('click', function () { bg.remove(); openSubscriptionModal(); });
+
+            bg.querySelector('#ie-prof-form').addEventListener('submit', async function (e) {
+              e.preventDefault();
+              var msgEl = bg.querySelector('#ie-prof-msg');
+              var saveBtn = bg.querySelector('#ie-prof-save');
+              msgEl.style.display = 'none';
+              saveBtn.disabled = true;
+              saveBtn.textContent = 'Saving…';
+              try {
+                var payload = {
+                  name: bg.querySelector('#ie-prof-name').value.trim(),
+                  email: bg.querySelector('#ie-prof-email').value.trim(),
+                  password: bg.querySelector('#ie-prof-pass').value
+                };
+                var res = await fetch('/api/auth/profile', {
+                  method: 'POST',
+                  credentials: 'same-origin',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(payload)
                 });
+                var out = await res.json();
+                if (!res.ok || !out.ok) throw new Error((out && out.error) || 'Could not update profile.');
+                applyUserToHeader(out.user);
+                msgEl.style.background = '#ecfdf5';
+                msgEl.style.color = '#065f46';
+                msgEl.style.border = '1px solid #a7f3d0';
+                msgEl.textContent = 'Profile updated successfully!';
+                msgEl.style.display = 'block';
+                bg.querySelector('#ie-prof-pass').value = '';
+                setTimeout(function () { bg.remove(); }, 900);
+              } catch (err) {
+                msgEl.style.background = '#fef2f2';
+                msgEl.style.color = '#b91c1c';
+                msgEl.style.border = '1px solid #fecaca';
+                msgEl.textContent = err && err.message ? err.message : 'Update failed.';
+                msgEl.style.display = 'block';
+              } finally {
+                saveBtn.disabled = false;
+                saveBtn.textContent = 'Save changes';
+              }
             });
-            panel.appendChild(box);
+            document.body.appendChild(bg);
           }
+
+          function customizeAccountAndCloudUI() {
+            // 1. Hide the "Open and save your files in your cloud" Home banner card (Connect ieCloud is in Profile)
+            var cards = document.querySelectorAll('.nc-card, section, div');
+            for (var c = 0; c < cards.length; c++) {
+              var el = cards[c];
+              if (el.querySelector && el.querySelector('[data-connect="1"]') && /Open and save your files in your cloud/i.test(el.textContent || '')) {
+                if (el.children.length <= 5 && el.offsetHeight < 220) el.style.display = 'none';
+              }
+            }
+
+            // 2. Clean up Connect ieCloud dialog text & default server URL
+            var cTitle = document.getElementById('connect-dialog-title');
+            if (cTitle) {
+              cTitle.textContent = 'Connect ieCloud';
+              var dlg = cTitle.closest('dialog, form, div');
+              if (dlg) {
+                var ps = dlg.querySelectorAll('p');
+                for (var pi = 0; pi < ps.length; pi++) {
+                  if (/Nextcloud|Murena|murena\.io/i.test(ps[pi].textContent || '')) {
+                    ps[pi].textContent = 'Enter the address of your ieCloud server.';
+                  }
+                }
+                var inp = dlg.querySelector('input[type="url"], input[type="text"]');
+                if (inp && /murena\.io/i.test(inp.value || '')) {
+                  inp.value = 'https://iecloud.apps.iecloudbase.com';
+                  inp.placeholder = 'https://iecloud.apps.iecloudbase.com';
+                }
+              }
+            }
+
+            // 3. Clean up Profile dropdown (#account-panel)
+            var panel = document.getElementById('account-panel');
+            if (!panel) return;
+            var items = panel.querySelectorAll('button, label, a, div');
+            for (var i = 0; i < items.length; i++) {
+              var it = items[i];
+              var txt = (it.textContent || '').replace(/\s+/g, ' ').trim();
+              if (/^Developer mode$/i.test(txt) && it.tagName !== 'DIV') {
+                var row = it.closest('label, button, .acct-row, .acct-item') || it;
+                row.style.display = 'none';
+                if (row.previousElementSibling && /sep|divider|hr/i.test(row.previousElementSibling.className + ' ' + row.previousElementSibling.tagName)) {
+                  row.previousElementSibling.style.display = 'none';
+                }
+              } else if (/^Connect (Murena Workspace \/ Nextcloud|ieCloud)$/i.test(txt)) {
+                var sp = it.querySelector('span');
+                if (sp) sp.textContent = 'Connect ieCloud';
+              } else if (/^Change name$/i.test(txt) && it.tagName === 'BUTTON' && !it.getAttribute('data-ie-profile-hooked')) {
+                it.setAttribute('data-ie-profile-hooked', '1');
+                var sp2 = it.querySelector('span');
+                if (sp2) sp2.textContent = 'Edit profile';
+                it.addEventListener('click', function (ev) {
+                  ev.preventDefault();
+                  ev.stopPropagation();
+                  ev.stopImmediatePropagation();
+                  panel.hidden = true;
+                  openEditProfileModal();
+                }, true);
+                // Add Subscription button right after Edit profile
+                if (!document.getElementById('ie-acct-sub-btn')) {
+                  var subBtn = it.cloneNode(true);
+                  subBtn.id = 'ie-acct-sub-btn';
+                  subBtn.removeAttribute('data-ie-profile-hooked');
+                  subBtn.innerHTML =
+                    '<svg class="ic-sm" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>' +
+                    '<span>Subscription</span>';
+                  subBtn.addEventListener('click', function (ev) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    panel.hidden = true;
+                    openSubscriptionModal();
+                  });
+                  it.parentNode.insertBefore(subBtn, it.nextSibling);
+                }
+              }
+            }
+
+            if (!document.getElementById('ie-web-signout')) {
+              var box = document.createElement('div');
+              box.id = 'ie-web-signout';
+              box.style.cssText = 'margin-top:10px;padding-top:10px;border-top:1px solid #e5e7eb;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;';
+              box.innerHTML =
+                '<div style="min-width:0;overflow:hidden;"><div id="ie-web-signout-name" style="font-weight:600;color:#1d1d1f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div><div id="ie-web-signout-email" style="color:#64748b;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div></div>' +
+                '<button type="button" style="flex-shrink:0;height:30px;padding:0 12px;border:1px solid #fca5a5;border-radius:6px;background:#fff;color:#b91c1c;font-weight:600;font-size:12px;cursor:pointer;">Sign out</button>';
+              box.querySelector('button').addEventListener('click', function () {
+                fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' })
+                  .finally(function () {
+                    try { localStorage.removeItem('ieworkspace-user'); } catch (e) {}
+                    window.location.replace('/login');
+                  });
+              });
+              panel.appendChild(box);
+            }
+          }
+
+          customizeAccountAndCloudUI();
+          applyUserToHeader(currentUser);
         })
         .catch(function () {});
     })();

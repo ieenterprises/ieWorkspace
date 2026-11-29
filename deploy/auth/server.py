@@ -125,8 +125,10 @@ def ensure_pg_schema() -> bool:
                 name TEXT NOT NULL,
                 email TEXT NOT NULL UNIQUE,
                 password_hash TEXT NOT NULL,
+                subscription_status TEXT NOT NULL DEFAULT 'free',
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             );
+            ALTER TABLE ie_users ADD COLUMN IF NOT EXISTS subscription_status TEXT NOT NULL DEFAULT 'free';
             """
         )
         PG_READY = True
@@ -167,7 +169,7 @@ def db_create_user(name: str, email: str, pw_hash: str):
         try:
             out = pg_exec(
                 "INSERT INTO ie_users (name, email, password_hash) VALUES (:'name', :'email', :'pwhash') "
-                "RETURNING json_build_object('id', id, 'name', name, 'email', email);",
+                "RETURNING json_build_object('id', id, 'name', name, 'email', email, 'subscription', subscription_status);",
                 {"name": name, "email": email, "pwhash": pw_hash},
             )
             return json.loads(out), None
@@ -183,7 +185,7 @@ def db_create_user(name: str, email: str, pw_hash: str):
             (name, email, pw_hash, int(time.time())),
         )
         conn.commit()
-        return {"id": cur.lastrowid, "name": name, "email": email}, None
+        return {"id": cur.lastrowid, "name": name, "email": email, "subscription": "free"}, None
     except sqlite3.IntegrityError:
         return None, "duplicate"
     finally:
@@ -193,7 +195,7 @@ def db_create_user(name: str, email: str, pw_hash: str):
 def db_find_user_by_email(email: str):
     if ensure_pg_schema():
         out = pg_exec(
-            "SELECT json_build_object('id', id, 'name', name, 'email', email, 'password_hash', password_hash) "
+            "SELECT json_build_object('id', id, 'name', name, 'email', email, 'password_hash', password_hash, 'subscription', subscription_status) "
             "FROM ie_users WHERE email = :'email' LIMIT 1;",
             {"email": email},
         )
@@ -207,7 +209,72 @@ def db_find_user_by_email(email: str):
         ).fetchone()
         if not row:
             return None
-        return {"id": row[0], "name": row[1], "email": row[2], "password_hash": row[3]}
+        return {"id": row[0], "name": row[1], "email": row[2], "password_hash": row[3], "subscription": "free"}
+    finally:
+        conn.close()
+
+
+def db_find_user_by_id(uid: int):
+    if ensure_pg_schema():
+        out = pg_exec(
+            "SELECT json_build_object('id', id, 'name', name, 'email', email, 'subscription', subscription_status) "
+            "FROM ie_users WHERE id = :uid LIMIT 1;",
+            {"uid": str(int(uid))},
+        )
+        if not out:
+            return None
+        return json.loads(out)
+    conn = sqlite3.connect(DB_PATH, timeout=10)
+    try:
+        row = conn.execute("SELECT id, name, email FROM users WHERE id = ?", (int(uid),)).fetchone()
+        if not row:
+            return None
+        return {"id": row[0], "name": row[1], "email": row[2], "subscription": "free"}
+    finally:
+        conn.close()
+
+
+def db_update_user(uid: int, name: str, email: str, pw_hash: str = None):
+    if ensure_pg_schema():
+        try:
+            if pw_hash:
+                out = pg_exec(
+                    "UPDATE ie_users SET name = :'name', email = :'email', password_hash = :'pwhash' "
+                    "WHERE id = :uid "
+                    "RETURNING json_build_object('id', id, 'name', name, 'email', email, 'subscription', subscription_status);",
+                    {"uid": str(int(uid)), "name": name, "email": email, "pwhash": pw_hash},
+                )
+            else:
+                out = pg_exec(
+                    "UPDATE ie_users SET name = :'name', email = :'email' "
+                    "WHERE id = :uid "
+                    "RETURNING json_build_object('id', id, 'name', name, 'email', email, 'subscription', subscription_status);",
+                    {"uid": str(int(uid)), "name": name, "email": email},
+                )
+            if not out:
+                return None, "not_found"
+            return json.loads(out), None
+        except RuntimeError as e:
+            msg = str(e)
+            if "duplicate key" in msg.lower() or "unique" in msg.lower():
+                return None, "duplicate"
+            raise
+    conn = sqlite3.connect(DB_PATH, timeout=10)
+    try:
+        if pw_hash:
+            conn.execute(
+                "UPDATE users SET name = ?, email = ?, password_hash = ? WHERE id = ?",
+                (name, email, pw_hash, int(uid)),
+            )
+        else:
+            conn.execute(
+                "UPDATE users SET name = ?, email = ? WHERE id = ?",
+                (name, email, int(uid)),
+            )
+        conn.commit()
+        return {"id": int(uid), "name": name, "email": email, "subscription": "free"}, None
+    except sqlite3.IntegrityError:
+        return None, "duplicate"
     finally:
         conn.close()
 
@@ -380,6 +447,12 @@ class AuthHandler(BaseHTTPRequestHandler):
         if path == "/api/auth/me":
             user = self._current_user()
             if user:
+                try:
+                    fresh = db_find_user_by_id(user["id"])
+                    if fresh:
+                        user = fresh
+                except Exception:
+                    pass
                 self._send_json(200, {"authenticated": True, "user": user})
             else:
                 self._send_json(401, {"authenticated": False})
@@ -436,9 +509,45 @@ class AuthHandler(BaseHTTPRequestHandler):
                 self._send_json(401, {"error": "Invalid email or password."})
                 return
 
-            user = {"id": row["id"], "name": row["name"], "email": row["email"]}
+            user = {"id": row["id"], "name": row["name"], "email": row["email"], "subscription": row.get("subscription", "free")}
             token = sign_token(user)
             self._send_json(200, {"ok": True, "user": user, "token": token}, set_cookie=self._make_cookie(token))
+            return
+
+        if path == "/api/auth/profile":
+            cur_user = self._current_user()
+            if not cur_user:
+                self._send_json(401, {"error": "Please sign in first."})
+                return
+            body = self._read_json()
+            name = str(body.get("name", "")).strip()
+            email = str(body.get("email", "")).strip().lower()
+            new_password = str(body.get("password", ""))
+            if len(name) < 2:
+                self._send_json(400, {"error": "Please enter your full name (at least 2 characters)."})
+                return
+            if "@" not in email or "." not in email.split("@")[-1] or len(email) > 254:
+                self._send_json(400, {"error": "Please enter a valid email address."})
+                return
+            pw_hash = None
+            if new_password:
+                if len(new_password) < 6:
+                    self._send_json(400, {"error": "New password must be at least 6 characters."})
+                    return
+                pw_hash = hash_password(new_password)
+            try:
+                updated, err_code = db_update_user(cur_user["id"], name, email, pw_hash)
+            except Exception as e:
+                self._send_json(500, {"error": f"Database error: {e}"})
+                return
+            if err_code == "duplicate":
+                self._send_json(409, {"error": "Another account already uses this email address."})
+                return
+            if not updated:
+                self._send_json(404, {"error": "Account not found."})
+                return
+            token = sign_token(updated)
+            self._send_json(200, {"ok": True, "user": updated, "token": token}, set_cookie=self._make_cookie(token))
             return
 
         if path == "/api/auth/logout":
