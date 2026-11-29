@@ -19,6 +19,7 @@ DATA_DIR = os.environ.get("IE_AUTH_DATA_DIR", "/var/www/elixiroffice/Data")
 DB_PATH = os.path.join(DATA_DIR, "ieworkspace-auth.db")
 SECRET_FILE = os.path.join(DATA_DIR, ".ie-auth-secret")
 LOGIN_HTML_PATH = os.environ.get("IE_LOGIN_HTML", "/var/www/elixiroffice/ieworkspace-auth/login.html")
+LANDING_HTML_PATH = os.environ.get("IE_LANDING_HTML", "/var/www/elixiroffice/ieworkspace-auth/landing.html")
 DS_LOCAL_JSON = os.environ.get("DS_LOCAL_JSON", "/etc/elixiroffice/documentserver/local.json")
 PSQL_BIN = shutil.which("psql") or "/usr/bin/psql"
 COOKIE_NAME = "ie_session"
@@ -393,6 +394,18 @@ class AuthHandler(BaseHTTPRequestHandler):
 
     def do_HEAD(self):
         path = urlparse(self.path).path
+        if path == "/welcome":
+            ua = self.headers.get("User-Agent", "")
+            if "; wv)" in ua.lower():
+                self.send_response(302)
+                self.send_header("Location", "/login")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return
         if path in ("/login", "/signup"):
             if self._current_user():
                 self.send_response(302)
@@ -413,6 +426,28 @@ class AuthHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
+        if path == "/welcome":
+            # Web-only landing page: Android WebView ("; wv)") always goes straight to /login
+            ua = self.headers.get("User-Agent", "")
+            if "; wv)" in ua.lower():
+                self.send_response(302)
+                self.send_header("Location", "/login")
+                self.end_headers()
+                return
+            try:
+                with open(LANDING_HTML_PATH, "rb") as f:
+                    html = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(html)))
+                self.end_headers()
+                self.wfile.write(html)
+            except Exception:
+                self.send_response(302)
+                self.send_header("Location", "/login")
+                self.end_headers()
+            return
         if path in ("/login", "/signup"):
             if self._current_user():
                 self.send_response(302)

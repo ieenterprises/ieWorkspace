@@ -1,0 +1,789 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ieWorkspace — Edit PDFs, Documents, Spreadsheets &amp; Presentations with AI</title>
+  <meta name="description" content="Create, edit, and convert Word, Excel, PowerPoint, and PDF documents in one intelligent workspace with built-in AI." />
+  <link rel="icon" href="/elixir/brand/favicon.svg" type="image/svg+xml" />
+  <style>
+    :root {
+      --blue: #0082c9;
+      --blue-dark: #0066a1;
+      --blue-soft: #e8f4fc;
+      --ink: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --surface: #ffffff;
+      --bg: #f8fafc;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(900px 500px at 12% -5%, rgba(0, 130, 201, 0.14), transparent 60%),
+        radial-gradient(800px 500px at 90% 5%, rgba(14, 165, 233, 0.12), transparent 55%),
+        var(--bg);
+      overflow-x: hidden;
+    }
+
+    /* Navbar */
+    .nav {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(14px);
+      background: rgba(255, 255, 255, 0.86);
+      border-bottom: 1px solid rgba(226, 232, 240, 0.85);
+    }
+    .nav-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--ink);
+    }
+    .brand img {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      object-fit: contain;
+      background: #fff;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+    .brand span {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+    .nav-links a {
+      text-decoration: none;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 600;
+      transition: color 0.15s;
+    }
+    .nav-links a:hover { color: var(--blue); }
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 40px;
+      padding: 0 18px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.15s, background 0.15s, border-color 0.15s;
+      white-space: nowrap;
+    }
+    .btn-ghost {
+      color: var(--ink);
+      background: #fff;
+      border: 1px solid var(--border);
+    }
+    .btn-ghost:hover {
+      border-color: #cbd5e1;
+      background: #f8fafc;
+    }
+    .btn-primary {
+      color: #fff;
+      background: linear-gradient(135deg, #0082c9, #0066a1);
+      border: 1px solid transparent;
+      box-shadow: 0 8px 22px rgba(0, 130, 201, 0.28);
+    }
+    .btn-primary:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 12px 28px rgba(0, 130, 201, 0.36);
+    }
+    .btn-lg {
+      height: 48px;
+      padding: 0 24px;
+      font-size: 15px;
+      border-radius: 12px;
+    }
+
+    /* Hero */
+    .hero {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 64px 24px 72px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+      align-items: center;
+      gap: 48px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: var(--blue-soft);
+      color: var(--blue-dark);
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      margin-bottom: 18px;
+      border: 1px solid rgba(0, 130, 201, 0.18);
+    }
+    .hero h1 {
+      margin: 0 0 18px;
+      font-size: clamp(34px, 4.4vw, 52px);
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      font-weight: 800;
+    }
+    .hero h1 .accent {
+      background: linear-gradient(135deg, #0082c9, #0284c7, #2563eb);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero p.lead {
+      margin: 0 0 28px;
+      font-size: 16.5px;
+      line-height: 1.65;
+      color: var(--muted);
+      max-width: 560px;
+    }
+    .hero-cta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+    .trust-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .trust-row span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .trust-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--blue);
+    }
+
+    /* Interactive 3D Floating Stage */
+    .stage-wrap {
+      perspective: 1400px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 430px;
+      position: relative;
+    }
+    .stage-glow {
+      position: absolute;
+      width: 360px;
+      height: 360px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(0, 130, 201, 0.24), rgba(56, 189, 248, 0.08) 55%, transparent 72%);
+      filter: blur(22px);
+      pointer-events: none;
+    }
+    .stage-3d {
+      position: relative;
+      width: 440px;
+      max-width: 100%;
+      height: 390px;
+      transform-style: preserve-3d;
+      transform: rotateY(-12deg) rotateX(8deg);
+      transition: transform 0.2s ease-out;
+    }
+    .card-3d {
+      position: absolute;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 22px 48px rgba(15, 23, 42, 0.14), 0 4px 14px rgba(0, 130, 201, 0.08);
+      backdrop-filter: blur(12px);
+      padding: 16px;
+      transform-style: preserve-3d;
+    }
+    .card-main {
+      left: 36px;
+      top: 42px;
+      width: 340px;
+      height: 256px;
+      transform: translateZ(30px);
+      animation: floatA 6s ease-in-out infinite;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #f1f5f9;
+    }
+    .doc-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    .badge-pdf { background: #fee2e2; color: #b91c1c; }
+    .badge-word { background: #e0f2fe; color: #0369a1; }
+    .badge-sheet { background: #dcfce7; color: #15803d; }
+    .badge-slide { background: #ffedd5; color: #c2410c; }
+
+    .mock-line {
+      height: 9px;
+      border-radius: 6px;
+      background: #e2e8f0;
+      margin-bottom: 9px;
+    }
+    .mock-line.title { height: 13px; width: 68%; background: #cbd5e1; margin-bottom: 14px; }
+    .mock-line.accent { background: linear-gradient(90deg, #0082c9, #38bdf8); width: 52%; }
+    .mock-line.short { width: 78%; }
+    .mock-box {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1.5px dashed #0082c9;
+      background: #f0f9ff;
+      font-size: 12px;
+      color: #0369a1;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .card-word {
+      left: -10px;
+      top: 0;
+      width: 175px;
+      transform: translateZ(75px);
+      animation: floatB 5.4s ease-in-out infinite;
+    }
+    .card-sheet {
+      right: -6px;
+      top: 12px;
+      width: 168px;
+      transform: translateZ(95px);
+      animation: floatC 6.4s ease-in-out infinite;
+    }
+    .mini-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      margin-top: 8px;
+    }
+    .mini-grid div {
+      height: 16px;
+      border-radius: 4px;
+      background: #f1f5f9;
+    }
+    .mini-grid div.g { background: #bbf7d0; }
+
+    .card-convert {
+      left: 10px;
+      bottom: 8px;
+      width: 225px;
+      transform: translateZ(110px);
+      background: linear-gradient(135deg, #0f172a, #1e293b);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      animation: floatB 5.8s ease-in-out infinite reverse;
+    }
+    .conv-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+    .conv-tag {
+      padding: 4px 8px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .card-ai {
+      right: 4px;
+      bottom: 24px;
+      width: 175px;
+      transform: translateZ(125px);
+      background: linear-gradient(135deg, #0082c9, #0284c7);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      animation: floatA 5s ease-in-out infinite;
+    }
+    .card-ai p {
+      margin: 6px 0 0;
+      font-size: 11.5px;
+      line-height: 1.4;
+      color: rgba(255, 255, 255, 0.92);
+    }
+
+    @keyframes floatA {
+      0%, 100% { transform: translateZ(30px) translateY(0px); }
+      50% { transform: translateZ(30px) translateY(-8px); }
+    }
+    @keyframes floatB {
+      0%, 100% { transform: translateZ(85px) translateY(0px); }
+      50% { transform: translateZ(85px) translateY(-10px); }
+    }
+    @keyframes floatC {
+      0%, 100% { transform: translateZ(95px) translateY(0px); }
+      50% { transform: translateZ(95px) translateY(9px); }
+    }
+
+    /* Sections */
+    .section {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 56px 24px;
+    }
+    .section-head {
+      text-align: center;
+      max-width: 680px;
+      margin: 0 auto 40px;
+    }
+    .section-head h2 {
+      margin: 0 0 12px;
+      font-size: clamp(26px, 3vw, 36px);
+      letter-spacing: -0.025em;
+      font-weight: 800;
+    }
+    .section-head p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15.5px;
+      line-height: 1.6;
+    }
+
+    .features {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .feat {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      box-shadow: 0 10px 26px rgba(15, 23, 42, 0.04);
+      transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+    }
+    .feat:hover {
+      transform: translateY(-6px);
+      box-shadow: 0 22px 42px rgba(0, 130, 201, 0.12);
+      border-color: rgba(0, 130, 201, 0.35);
+    }
+    .feat-icon {
+      width: 46px;
+      height: 46px;
+      border-radius: 12px;
+      background: var(--blue-soft);
+      color: var(--blue);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 16px;
+    }
+    .feat h3 {
+      margin: 0 0 8px;
+      font-size: 17px;
+      font-weight: 700;
+    }
+    .feat p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    /* Conversion Ribbon */
+    .convert-band {
+      background: linear-gradient(135deg, #0f172a, #0b3a59);
+      color: #fff;
+      border-radius: 24px;
+      padding: 40px 36px;
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 32px;
+      align-items: center;
+      box-shadow: 0 24px 50px rgba(15, 23, 42, 0.18);
+    }
+    .convert-band h2 {
+      margin: 0 0 12px;
+      font-size: clamp(24px, 2.6vw, 32px);
+      font-weight: 800;
+    }
+    .convert-band p {
+      margin: 0 0 20px;
+      color: rgba(255, 255, 255, 0.84);
+      font-size: 15px;
+      line-height: 1.6;
+    }
+    .format-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .fp {
+      padding: 8px 14px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    /* Platforms */
+    .platforms {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .plat {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 14px;
+      text-align: center;
+      text-decoration: none;
+      color: var(--ink);
+      transition: transform 0.18s, border-color 0.18s, box-shadow 0.18s;
+    }
+    .plat:hover {
+      transform: translateY(-3px);
+      border-color: var(--blue);
+      box-shadow: 0 12px 26px rgba(0, 130, 201, 0.12);
+    }
+    .plat strong { display: block; font-size: 15px; margin-top: 8px; }
+    .plat span { display: block; font-size: 12px; color: var(--muted); margin-top: 3px; }
+
+    /* Final CTA */
+    .cta-box {
+      text-align: center;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 48px 24px;
+      box-shadow: 0 16px 38px rgba(15, 23, 42, 0.06);
+    }
+    .cta-box h2 {
+      margin: 0 0 12px;
+      font-size: clamp(24px, 3vw, 34px);
+      font-weight: 800;
+    }
+    .cta-box p {
+      margin: 0 auto 24px;
+      max-width: 540px;
+      color: var(--muted);
+      font-size: 15.5px;
+    }
+
+    footer {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 28px 24px 44px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 13px;
+      border-top: 1px solid var(--border);
+    }
+
+    @media (max-width: 960px) {
+      .hero { grid-template-columns: 1fr; padding-top: 36px; gap: 36px; }
+      .nav-links { display: none; }
+      .features { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .convert-band { grid-template-columns: 1fr; }
+      .platforms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 600px) {
+      .nav-inner { padding: 10px 14px; }
+      .brand span { font-size: 17px; }
+      .btn { height: 36px; padding: 0 13px; font-size: 13px; }
+      .features { grid-template-columns: 1fr; }
+      .stage-3d { transform: rotateY(-5deg) rotateX(4deg) scale(0.86); }
+      .stage-wrap { min-height: 350px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="/welcome">
+        <img src="/elixir/brand/icon-192.png" alt="ieWorkspace" />
+        <span>ieWorkspace</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#convert">File Conversion</a>
+        <a href="#platforms">Platforms</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="btn btn-ghost" href="/login">Sign In</a>
+        <a class="btn btn-primary" href="/signup">Create Account</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <div class="pill">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3.5L11.2 8.8L16.5 10.5L11.2 12.2L9.5 17.5L7.8 12.2L2.5 10.5L7.8 8.8L9.5 3.5Z"/><path d="M18 13.5L19 16.5L22 17.5L19 18.5L18 21.5L17 18.5L14 17.5L17 16.5L18 13.5Z"/></svg>
+          All-in-One Document &amp; PDF Suite
+        </div>
+        <h1>Edit PDFs, Docs &amp; Convert Files in <span class="accent">One Intelligent Workspace</span></h1>
+        <p class="lead">
+          Create and edit Word documents, Excel spreadsheets, PowerPoint presentations, and live PDFs right in your browser — complete with instant file conversion, ieWorkspace AI, and ieCloud sync.
+        </p>
+        <div class="hero-cta">
+          <a class="btn btn-primary btn-lg" href="/signup">Get Started Free</a>
+          <a class="btn btn-ghost btn-lg" href="/login">Sign In to Workspace</a>
+        </div>
+        <div class="trust-row">
+          <span><i class="trust-dot"></i> Live PDF Text &amp; Form Editing</span>
+          <span><i class="trust-dot"></i> Instant Format Conversion</span>
+          <span><i class="trust-dot"></i> Built-in ieWorkspace AI</span>
+        </div>
+      </div>
+
+      <div class="stage-wrap" id="stage-wrap">
+        <div class="stage-glow"></div>
+        <div class="stage-3d" id="stage-3d">
+          <div class="card-3d card-main">
+            <div class="card-head">
+              <span class="doc-badge badge-pdf">PDF Editor · Live Edit</span>
+              <span style="font-size:11.5px;color:#64748b;font-weight:600;">Annual_Report.pdf</span>
+            </div>
+            <div class="mock-line title"></div>
+            <div class="mock-line"></div>
+            <div class="mock-line short"></div>
+            <div class="mock-line accent"></div>
+            <div class="mock-box">
+              <span>Editable PDF Text Box</span>
+              <span>Edit PDF ✓</span>
+            </div>
+          </div>
+
+          <div class="card-3d card-word">
+            <span class="doc-badge badge-word">Word · .docx</span>
+            <div style="margin-top:10px;">
+              <div class="mock-line title" style="width:80%"></div>
+              <div class="mock-line"></div>
+              <div class="mock-line short"></div>
+            </div>
+          </div>
+
+          <div class="card-3d card-sheet">
+            <span class="doc-badge badge-sheet">Excel · .xlsx</span>
+            <div class="mini-grid">
+              <div class="g"></div><div></div><div></div>
+              <div></div><div class="g"></div><div></div>
+              <div></div><div></div><div class="g"></div>
+            </div>
+          </div>
+
+          <div class="card-3d card-convert">
+            <div style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#7dd3fc;font-weight:700;">Instant Converter</div>
+            <div class="conv-row">
+              <span class="conv-tag">PDF</span>
+              <span>⇄</span>
+              <span class="conv-tag">DOCX</span>
+              <span>⇄</span>
+              <span class="conv-tag">XLSX</span>
+            </div>
+          </div>
+
+          <div class="card-3d card-ai">
+            <div style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M9.5 3.5L11.2 8.8L16.5 10.5L11.2 12.2L9.5 17.5L7.8 12.2L2.5 10.5L7.8 8.8L9.5 3.5Z"/></svg>
+              ieWorkspace AI
+            </div>
+            <p>Read, rewrite, replace, and summarize docs, PDFs &amp; images.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="section-head">
+        <h2>Everything You Need to Work Smarter</h2>
+        <p>One unified workspace built for speed, accuracy, and complete compatibility across every major office and PDF format.</p>
+      </div>
+      <div class="features">
+        <article class="feat">
+          <div class="feat-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15h6"/><path d="M9 11h3"/></svg>
+          </div>
+          <h3>Live PDF Editing &amp; Forms</h3>
+          <p>Edit text boxes directly inside PDFs, fill and create PDF forms, annotate pages, and export clean PDFs without breaking layout.</p>
+        </article>
+        <article class="feat">
+          <div class="feat-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/></svg>
+          </div>
+          <h3>Universal File Conversion</h3>
+          <p>Convert effortlessly from one format to another — DOCX, PDF, XLSX, PPTX, ODT, ODS, ODP, CSV, RTF, Markdown, and more.</p>
+        </article>
+        <article class="feat">
+          <div class="feat-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
+          </div>
+          <h3>Word, Excel &amp; Presentations</h3>
+          <p>Full-featured editors for rich documents, complex formulas and charts, and polished slide decks — compatible with Microsoft Office.</p>
+        </article>
+        <article class="feat">
+          <div class="feat-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.5 3.5L11.2 8.8L16.5 10.5L11.2 12.2L9.5 17.5L7.8 12.2L2.5 10.5L7.8 8.8L9.5 3.5Z"/><path d="M18 13.5L19 16.5L22 17.5L19 18.5L18 21.5L17 18.5L14 17.5L17 16.5L18 13.5Z"/></svg>
+          </div>
+          <h3>Built-in ieWorkspace AI</h3>
+          <p>Connect OpenAI, Gemini, Claude, OpenRouter, or local Ollama to read, edit, replace, and analyze content across documents, PDFs, and images.</p>
+        </article>
+        <article class="feat">
+          <div class="feat-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+          </div>
+          <h3>ieCloud Storage Ready</h3>
+          <p>Connect your ieCloud account to open, edit, and save documents securely in your own private cloud storage.</p>
+        </article>
+        <article class="feat">
+          <div class="feat-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </div>
+          <h3>One Account Everywhere</h3>
+          <p>Sign up once on the web and use the same ieWorkspace credentials seamlessly across Web, Android, Windows, macOS, and Linux.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="convert">
+      <div class="convert-band">
+        <div>
+          <h2>Convert Any Document Format in Seconds</h2>
+          <p>Upload legacy or modern files and seamlessly convert or export them between PDF, Word, Excel, PowerPoint, and OpenDocument formats with high-fidelity layout preservation.</p>
+          <a class="btn btn-primary" href="/signup" style="background:#fff;color:#0f172a;box-shadow:none;">Start Converting Free →</a>
+        </div>
+        <div class="format-pills">
+          <span class="fp">.PDF</span>
+          <span class="fp">.DOCX</span>
+          <span class="fp">.XLSX</span>
+          <span class="fp">.PPTX</span>
+          <span class="fp">.ODT</span>
+          <span class="fp">.ODS</span>
+          <span class="fp">.ODP</span>
+          <span class="fp">.CSV</span>
+          <span class="fp">.RTF</span>
+          <span class="fp">.TXT</span>
+          <span class="fp">.MD</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="platforms">
+      <div class="section-head">
+        <h2>Work Online or Offline Across Every Device</h2>
+        <p>Start immediately in your browser, or install ieWorkspace on your computer or phone.</p>
+      </div>
+      <div class="platforms">
+        <a class="plat" href="/signup">
+          <strong>Web App</strong>
+          <span>Any browser · Online</span>
+        </a>
+        <a class="plat" href="https://github.com/ieenterprises/ieWorkspace/releases/latest/download/ieWorkspace-0.9.4-win-x64.exe" download>
+          <strong>Windows</strong>
+          <span>.exe desktop installer</span>
+        </a>
+        <a class="plat" href="https://github.com/ieenterprises/ieWorkspace/releases/latest/download/ieWorkspace-0.9.4-mac-arm64.dmg" download>
+          <strong>macOS</strong>
+          <span>.dmg Apple Silicon</span>
+        </a>
+        <a class="plat" href="https://github.com/ieenterprises/ieWorkspace/releases/latest/download/ieWorkspace-0.9.4-x86_64.AppImage" download>
+          <strong>Linux</strong>
+          <span>.AppImage 64-bit</span>
+        </a>
+        <a class="plat" href="https://github.com/ieenterprises/ieWorkspace/releases/latest/download/ieWorkspace-0.9.4-android.apk" download>
+          <strong>Android</strong>
+          <span>.apk mobile app</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="cta-box">
+        <h2>Ready to Transform How You Work with Documents?</h2>
+        <p>Create your free ieWorkspace account in seconds and start editing PDFs, documents, spreadsheets, and presentations right away.</p>
+        <div style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap;">
+          <a class="btn btn-primary btn-lg" href="/signup">Create Free Account</a>
+          <a class="btn btn-ghost btn-lg" href="/login">Sign In</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div style="display:flex;align-items:center;gap:8px;font-weight:700;color:#0f172a;">
+      <img src="/elixir/brand/icon-192.png" alt="" style="width:22px;height:22px;border-radius:50%;" />
+      ieWorkspace
+    </div>
+    <div>© Innovative Euforia Enterprises · All rights reserved.</div>
+  </footer>
+
+  <script>
+    (function () {
+      var wrap = document.getElementById('stage-wrap');
+      var stage = document.getElementById('stage-3d');
+      if (!wrap || !stage || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      wrap.addEventListener('pointermove', function (e) {
+        var r = wrap.getBoundingClientRect();
+        var nx = ((e.clientX - r.left) / r.width) - 0.5;
+        var ny = ((e.clientY - r.top) / r.height) - 0.5;
+        stage.style.transform = 'rotateY(' + (-10 + nx * 18).toFixed(1) + 'deg) rotateX(' + (8 - ny * 14).toFixed(1) + 'deg)';
+      });
+      wrap.addEventListener('pointerleave', function () {
+        stage.style.transform = 'rotateY(-12deg) rotateX(8deg)';
+      });
+    })();
+  </script>
+</body>
+</html>
