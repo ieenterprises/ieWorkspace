@@ -87,9 +87,10 @@
         'header.topbar .account{flex-shrink:0!important;gap:6px!important;}' +
         '.layout{display:block!important;grid-template-columns:1fr!important;padding-bottom:74px!important;min-height:calc(100dvh - 54px)!important;}' +
         'main{padding:14px 12px 20px!important;max-width:100%!important;box-sizing:border-box!important;}' +
-        'nav.rail{position:fixed!important;left:0!important;right:0!important;bottom:0!important;top:auto!important;width:100%!important;height:60px!important;z-index:950!important;display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-around!important;background:#ffffff!important;border-top:1px solid #e2e8f0!important;border-right:none!important;padding:4px 6px env(safe-area-inset-bottom,4px)!important;box-shadow:0 -2px 12px rgba(15,23,42,.06)!important;overflow:hidden!important;}' +
-        'nav.rail .rail-sep,nav.rail .rail-fill,nav.rail .rail-app,nav.rail .rail-install{display:none!important;}' +
-        'nav.rail .rail-item{flex:1 1 0!important;min-width:0!important;height:50px!important;padding:4px 2px!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:3px!important;border-radius:10px!important;font-size:11px!important;line-height:1.1!important;}' +
+        'nav.rail{position:fixed!important;left:0!important;right:0!important;bottom:0!important;top:auto!important;width:100%!important;height:60px!important;z-index:950!important;display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-around!important;background:#ffffff!important;border-top:1px solid #e2e8f0!important;border-right:none!important;padding:4px 4px env(safe-area-inset-bottom,4px)!important;box-shadow:0 -2px 12px rgba(15,23,42,.06)!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none!important;}' +
+        'nav.rail::-webkit-scrollbar{display:none!important;}' +
+        'nav.rail .rail-sep,nav.rail .rail-fill,nav.rail .rail-install,nav.rail #install-app{display:none!important;}' +
+        'nav.rail .rail-item{flex:1 0 46px!important;min-width:44px!important;height:50px!important;padding:4px 2px!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:3px!important;border-radius:10px!important;font-size:10.5px!important;line-height:1.1!important;white-space:nowrap!important;}' +
         '#tiles.tiles{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important;width:100%!important;}' +
         '#tiles.tiles .tile{width:100%!important;min-width:0!important;max-width:none!important;}' +
         '#tiles.tiles .thumb{width:100%!important;aspect-ratio:3/3.6!important;height:auto!important;}' +
@@ -377,6 +378,25 @@
     }
 
     setupRecentMultiSelect();
+
+    // Short, crisp labels for rail app icons (Doc, Sheet, Slide, PDF) & category filter chips (All, Docs, Sheets, Slides, PDFs)
+    (function shortenMobileAndCategoryLabels() {
+      var railMap = { word: 'Doc', cell: 'Sheet', slide: 'Slide', pdf: 'PDF' };
+      var railItems = document.querySelectorAll('nav.rail .rail-item[data-type], nav.rail .rail-item[data-view]');
+      for (var i = 0; i < railItems.length; i++) {
+        var key = railItems[i].getAttribute('data-type') || railItems[i].getAttribute('data-view');
+        if (railMap[key]) {
+          var sp = railItems[i].querySelector('span');
+          if (sp) sp.textContent = railMap[key];
+        }
+      }
+      var chipMap = { word: 'Docs', cell: 'Sheets', slide: 'Slides', pdf: 'PDFs' };
+      var chips = document.querySelectorAll('#chips .chip[data-filter]');
+      for (var j = 0; j < chips.length; j++) {
+        var fk = chips[j].getAttribute('data-filter');
+        if (chipMap[fk]) chips[j].textContent = chipMap[fk];
+      }
+    })();
 
     // Open documents in the SAME tab on Web & Android (instead of spawning new tabs)
     (function setupSameTabNavigation() {
