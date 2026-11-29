@@ -627,29 +627,51 @@
         img.src = c.toDataURL('image/jpeg', 0.92);
       });
 
+      function showCameraFallback() {
+        stageEl.innerHTML =
+          '<div style="text-align:center;max-width:360px;padding:24px;">' +
+            '<div style="font-size:40px;margin-bottom:10px;">&#128247;</div>' +
+            '<h3 style="margin:0 0 8px;font-size:18px;">Scan a Document</h3>' +
+            '<p style="margin:0 0 18px;font-size:13.5px;color:#475569;line-height:1.5;">Allow camera access or tap <strong>Open Camera</strong> to snap a photo, or choose an image from your <strong>Gallery</strong>.</p>' +
+            '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">' +
+              '<button type="button" class="ie-sc-btn primary" id="ie-sc-fb-cam">Open Camera</button>' +
+              '<button type="button" class="ie-sc-btn" id="ie-sc-fb-retry">Retry Live Camera</button>' +
+              '<button type="button" class="ie-sc-btn" id="ie-sc-fb-gal">Gallery</button>' +
+            '</div>' +
+          '</div>';
+        stageEl.querySelector('#ie-sc-fb-cam').addEventListener('click', function () { fileCam.click(); });
+        stageEl.querySelector('#ie-sc-fb-retry').addEventListener('click', function () { showCameraView(); });
+        stageEl.querySelector('#ie-sc-fb-gal').addEventListener('click', function () { fileGal.click(); });
+      }
+
+      function startStreamWithFallback(constraintsList, idx) {
+        if (idx >= constraintsList.length) { showCameraFallback(); return; }
+        navigator.mediaDevices.getUserMedia(constraintsList[idx]).then(function (stream) {
+          activeStream = stream;
+          video.srcObject = stream;
+          video.onloadedmetadata = function () {
+            try { video.play().catch(function () {}); } catch (e) {}
+          };
+          try { video.play().catch(function () {}); } catch (e) {}
+        }).catch(function (err) {
+          if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+            showCameraFallback();
+          } else {
+            startStreamWithFallback(constraintsList, idx + 1);
+          }
+        });
+      }
+
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         var idealW = camOrientation === 'portrait' ? 1080 : 1920;
         var idealH = camOrientation === 'portrait' ? 1920 : 1080;
-        navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: facingMode }, width: { ideal: idealW }, height: { ideal: idealH } },
-          audio: false
-        }).then(function (stream) {
-          activeStream = stream;
-          video.srcObject = stream;
-        }).catch(function () {
-          stageEl.innerHTML =
-            '<div style="text-align:center;max-width:360px;padding:24px;">' +
-              '<div style="font-size:40px;margin-bottom:10px;">&#128247;</div>' +
-              '<h3 style="margin:0 0 8px;font-size:18px;">Scan a Document</h3>' +
-              '<p style="margin:0 0 18px;font-size:13.5px;color:#475569;line-height:1.5;">Tap <strong>Camera</strong> to snap a photo or choose an image from your <strong>Gallery</strong>, then drag the 4 corners to straighten it.</p>' +
-              '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">' +
-                '<button type="button" class="ie-sc-btn primary" id="ie-sc-fb-cam">Open Camera</button>' +
-                '<button type="button" class="ie-sc-btn" id="ie-sc-fb-gal">Choose from Gallery</button>' +
-              '</div>' +
-            '</div>';
-          stageEl.querySelector('#ie-sc-fb-cam').addEventListener('click', function () { fileCam.click(); });
-          stageEl.querySelector('#ie-sc-fb-gal').addEventListener('click', function () { fileGal.click(); });
-        });
+        startStreamWithFallback([
+          { video: { facingMode: { ideal: facingMode }, width: { ideal: idealW }, height: { ideal: idealH } }, audio: false },
+          { video: { facingMode: facingMode }, audio: false },
+          { video: true, audio: false }
+        ], 0);
+      } else {
+        showCameraFallback();
       }
     }
 
