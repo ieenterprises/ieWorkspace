@@ -387,10 +387,31 @@ async function prepareDocument(prepare){
   const owner=registry.window(document.windowId);win=owner.window;owner.window.show();owner.window.focus();return null;
  }catch(error){documentFiles.forget(document.id);removeFailedSession(document);throw error;}
 }
+function buildBlankPdfBytes(){
+ const objs=[
+  '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+  '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+  '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> /Contents 4 0 R >>\nendobj\n',
+  '4 0 obj\n<< /Length 0 >>\nstream\n\nendstream\nendobj\n'
+ ];
+ let pdf='%PDF-1.4\n';
+ const offsets=[0];
+ for(const o of objs){offsets.push(Buffer.byteLength(pdf,'ascii'));pdf+=o;}
+ const xrefPos=Buffer.byteLength(pdf,'ascii');
+ pdf+=`xref\n0 ${objs.length+1}\n0000000000 65535 f \n`;
+ for(let i=1;i<=objs.length;i++)pdf+=String(offsets[i]).padStart(10,'0')+' 00000 n \n';
+ pdf+=`trailer\n<< /Size ${objs.length+1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`;
+ return Buffer.from(pdf,'ascii');
+}
 async function newBlank(format){
  return prepareDocument(async()=>{
-  if(!['docx','xlsx','pptx'].includes(format))throw Error('Unsupported template');
-  const bytes=await fs.readFile(format==='docx'?path.join(assets,'desktop-home/blanks',documentLanguage()+'.docx'):path.join(assets,'templates','new.'+format));
+  if(!['docx','xlsx','pptx','pdf'].includes(format))throw Error('Unsupported template');
+  let bytes;
+  if(format==='pdf'){
+   bytes=await fs.readFile(path.join(assets,'templates','new.pdf')).catch(()=>buildBlankPdfBytes());
+  }else{
+   bytes=await fs.readFile(format==='docx'?path.join(assets,'desktop-home/blanks',documentLanguage()+'.docx'):path.join(assets,'templates','new.'+format));
+  }
   clearDestination();documentState().current={token:crypto.randomUUID(),name:t('untitled')+'.'+format,format,target:null};documentState().dirty=false;title();
   return {token:documentState().current.token,name:documentState().current.name,format,bytes:new Uint8Array(bytes),runtime:conversionRuntime};
  });
@@ -888,7 +909,7 @@ async function start() {
     create:async owner=>{
      const document=registry.active(owner.id);if(!document)return null;
      const format=require('./formats.cjs').kind(document.state.current?.format);
-     await registry.run(document,()=>operation(()=>newBlank(({word:'docx',cell:'xlsx',slide:'pptx'})[format]||'docx')));
+     await registry.run(document,()=>operation(()=>newBlank(({word:'docx',cell:'xlsx',slide:'pptx',pdf:'pdf'})[format]||'docx')));
      return registry.active(owner.id)?.id;
     },
     close:closeDocument,closeWindow,destroyed:document=>{releaseSession(document);settleClose(document,false);},failure:()=>safety.log('window-close-failure')

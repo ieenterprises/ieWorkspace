@@ -31,28 +31,11 @@
    viewer.onMouseWhell(normalized);
   }
   parent.addEventListener('wheel',wheel,{passive:false,capture:true});
-  const options=main.appOptions;options.canPDFEdit=false;options.isPDFEdit=false;options.isEditTextSupport=false;
-  const holder=win.PDFE.getController('DocumentHolder'),editPage=api.asc_EditPage;
-  const guardedEdit=()=>{hint();return false;};api.asc_EditPage=guardedEdit;
-  holder?.documentHolder?.btnEditText?.cmpEl?.hide();
-  const notifications=win.Common.NotificationCenter,trigger=notifications.trigger;
-  function localTrigger(name,...args){if(name==='pdf:mode-apply'&&args[0]==='edit'){hint();return false;}return trigger.call(this,name,...args);}
-  notifications.trigger=localTrigger;
-  function keydown(event){
-   const target=event.target,doc=api.getPDFDoc();
-   if(target?.isContentEditable||target?.closest?.('input,textarea,[contenteditable=true]')||doc.activeForm||doc.mouseDownAnnot||doc.GetActiveForm?.()||doc.GetActiveAnnot?.())return;
-   if(!viewer.file?.Selection?.IsSelection)return;
-   const key=event.key||'',command=event.ctrlKey||event.metaKey;
-   if((!command&&!event.altKey&&(key.length===1||key==='Delete'||key==='Backspace'))||(command&&['x','v'].includes(key.toLowerCase()))){
-    event.preventDefault();event.stopImmediatePropagation();hint();
-   }
-  }
-  win.document.addEventListener('keydown',keydown,true);
+  const options=main.appOptions;
+  if(options){options.canPDFEdit=true;options.isEditTextSupport=true;}
   return {dispose(){
    parent.removeEventListener('wheel',wheel,{passive:false,capture:true});if(parent.onmousewheel===null)parent.onmousewheel=originalWheel;
    parent.addEventListener('DOMMouseScroll',viewer.onMouseWhell,false);
-   win.document.removeEventListener('keydown',keydown,true);if(api.asc_EditPage===guardedEdit)api.asc_EditPage=editPage;
-   if(notifications.trigger===localTrigger)notifications.trigger=trigger;
   }};
  };
 });

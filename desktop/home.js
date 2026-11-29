@@ -22,10 +22,10 @@ function render(container,info,actions,view='home'){
  const main=element('main');main.append(element('h1','section-title',t(view)));layout.append(main);container.append(layout);
  if(view!=='open'){
   const section=element('section','start'),tiles=element('div','tiles');
-  for(const [format,type,key] of [['docx','word','blankDoc'],['xlsx','cell','blankBook'],['pptx','slide','blankSlide']]){
+  for(const [format,type,key] of [['docx','word','blankDoc'],['xlsx','cell','blankBook'],['pptx','slide','blankSlide'],['pdf','pdf','blankPdf']]){
    const tile=button('',()=>actions('new',format),'tile tile-blank');tile.dataset.new=format;
    const thumb=element('span','thumb thumb-'+type),sheet=element('span','sheet');thumb.setAttribute('aria-hidden','true');thumb.append(sheet);
-   tile.append(thumb,element('span','tile-label',t(key)));tiles.append(tile);
+   tile.append(thumb,element('span','tile-label',t(key)||(key==='blankPdf'?'Blank PDF form':key)));tiles.append(tile);
   }
   for(const template of info.templates){
    const tile=button('',()=>actions('template',template.id),'tile tile-template'),thumb=element('span','thumb thumb-image'),img=element('img');img.src=base+'templates/'+template.thumb;img.alt='';thumb.append(img);
