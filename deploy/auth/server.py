@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""ieWorkspace Auth & User Service (Python 3 stdlib, SQLite on persistent Data volume)."""
+"""ieWorkspace Auth & User Service (PostgreSQL via DocumentServer DB config, with SQLite fallback)."""
 import base64
 import hashlib
 import hmac
 import json
 import os
 import secrets
+import shutil
 import sqlite3
+import subprocess
 import time
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -17,14 +19,79 @@ DATA_DIR = os.environ.get("IE_AUTH_DATA_DIR", "/var/www/elixiroffice/Data")
 DB_PATH = os.path.join(DATA_DIR, "ieworkspace-auth.db")
 SECRET_FILE = os.path.join(DATA_DIR, ".ie-auth-secret")
 LOGIN_HTML_PATH = os.environ.get("IE_LOGIN_HTML", "/var/www/elixiroffice/ieworkspace-auth/login.html")
+DS_LOCAL_JSON = os.environ.get("DS_LOCAL_JSON", "/etc/elixiroffice/documentserver/local.json")
+PSQL_BIN = shutil.which("psql") or "/usr/bin/psql"
 COOKIE_NAME = "ie_session"
 SESSION_TTL = 60 * 60 * 24 * 30  # 30 days
+PG_READY = False
+
+
+def get_pg_config():
+    """Resolve PostgreSQL connection settings from env vars or DocumentServer local.json."""
+    host = os.environ.get("DB_HOST")
+    name = os.environ.get("DB_NAME")
+    user = os.environ.get("DB_USER")
+    pwd = os.environ.get("DB_PWD")
+    port = os.environ.get("DB_PORT") or "5432"
+    if host and name and user:
+        return {"host": host, "port": str(port), "name": name, "user": user, "pwd": pwd or ""}
+    try:
+        if os.path.exists(DS_LOCAL_JSON):
+            with open(DS_LOCAL_JSON, "r", encoding="utf-8") as f:
+                cfg = json.load(f)
+            sql = cfg.get("services", {}).get("CoAuthoring", {}).get("sql", {})
+            if sql.get("type", "postgres").lower() in ("postgres", "postgresql") and sql.get("dbHost") and sql.get("dbName") and sql.get("dbUser"):
+                return {
+                    "host": str(sql.get("dbHost")),
+                    "port": str(sql.get("dbPort") or "5432"),
+                    "name": str(sql.get("dbName")),
+                    "user": str(sql.get("dbUser")),
+                    "pwd": str(sql.get("dbPass") or ""),
+                }
+    except Exception:
+        pass
+    return None
+
+
+def pg_exec(sql_query: str, variables: dict = None):
+    """Run a parameterized psql query using psql -v variables (safe :'var' quoting)."""
+    cfg = get_pg_config()
+    if not cfg or not os.path.exists(PSQL_BIN):
+        raise RuntimeError("PostgreSQL not configured")
+    env = os.environ.copy()
+    if cfg["pwd"]:
+        env["PGPASSWORD"] = cfg["pwd"]
+    cmd = [
+        PSQL_BIN,
+        "-h", cfg["host"],
+        "-p", cfg["port"],
+        "-U", cfg["user"],
+        "-d", cfg["name"],
+        "-v", "ON_ERROR_STOP=1",
+        "-X", "-q", "-t", "-A",
+    ]
+    if variables:
+        for k, v in variables.items():
+            cmd.extend(["-v", f"{k}={v}"])
+    res = subprocess.run(cmd, input=sql_query, text=True, capture_output=True, env=env, timeout=15)
+    if res.returncode != 0:
+        raise RuntimeError((res.stderr or res.stdout or "psql error").strip())
+    return res.stdout.strip()
 
 
 def get_secret() -> bytes:
     env_sec = os.environ.get("IE_AUTH_SECRET") or os.environ.get("JWT_SECRET")
     if env_sec:
         return env_sec.encode("utf-8")
+    try:
+        if os.path.exists(DS_LOCAL_JSON):
+            with open(DS_LOCAL_JSON, "r", encoding="utf-8") as f:
+                cfg = json.load(f)
+            jwt_sec = cfg.get("services", {}).get("CoAuthoring", {}).get("secret", {}).get("inbox", {}).get("string")
+            if jwt_sec:
+                return str(jwt_sec).encode("utf-8")
+    except Exception:
+        pass
     os.makedirs(DATA_DIR, exist_ok=True)
     if os.path.exists(SECRET_FILE):
         with open(SECRET_FILE, "rb") as f:
@@ -44,7 +111,39 @@ def get_secret() -> bytes:
 SECRET = get_secret()
 
 
+def ensure_pg_schema() -> bool:
+    global PG_READY
+    if PG_READY:
+        return True
+    if not get_pg_config():
+        return False
+    try:
+        pg_exec(
+            """
+            CREATE TABLE IF NOT EXISTS ie_users (
+                id SERIAL PRIMARY KEY,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+            """
+        )
+        PG_READY = True
+        return True
+    except Exception as e:
+        print(f"ieWorkspace Auth: PostgreSQL init waiting ({e})", flush=True)
+        return False
+
+
 def init_db():
+    # Initialize PostgreSQL ie_users table (retrying briefly during container boot)
+    for _ in range(5):
+        if ensure_pg_schema():
+            print("ieWorkspace Auth: connected to PostgreSQL table ie_users", flush=True)
+            return
+        time.sleep(1)
+    # Local SQLite fallback if no PostgreSQL is available
     os.makedirs(DATA_DIR, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, timeout=10)
     conn.execute("PRAGMA journal_mode=WAL;")
@@ -61,6 +160,56 @@ def init_db():
     )
     conn.commit()
     conn.close()
+
+
+def db_create_user(name: str, email: str, pw_hash: str):
+    if ensure_pg_schema():
+        try:
+            out = pg_exec(
+                "INSERT INTO ie_users (name, email, password_hash) VALUES (:'name', :'email', :'pwhash') "
+                "RETURNING json_build_object('id', id, 'name', name, 'email', email);",
+                {"name": name, "email": email, "pwhash": pw_hash},
+            )
+            return json.loads(out), None
+        except RuntimeError as e:
+            msg = str(e)
+            if "duplicate key" in msg.lower() or "unique" in msg.lower():
+                return None, "duplicate"
+            raise
+    conn = sqlite3.connect(DB_PATH, timeout=10)
+    try:
+        cur = conn.execute(
+            "INSERT INTO users (name, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
+            (name, email, pw_hash, int(time.time())),
+        )
+        conn.commit()
+        return {"id": cur.lastrowid, "name": name, "email": email}, None
+    except sqlite3.IntegrityError:
+        return None, "duplicate"
+    finally:
+        conn.close()
+
+
+def db_find_user_by_email(email: str):
+    if ensure_pg_schema():
+        out = pg_exec(
+            "SELECT json_build_object('id', id, 'name', name, 'email', email, 'password_hash', password_hash) "
+            "FROM ie_users WHERE email = :'email' LIMIT 1;",
+            {"email": email},
+        )
+        if not out:
+            return None
+        return json.loads(out)
+    conn = sqlite3.connect(DB_PATH, timeout=10)
+    try:
+        row = conn.execute(
+            "SELECT id, name, email, password_hash FROM users WHERE email = ?", (email,)
+        ).fetchone()
+        if not row:
+            return None
+        return {"id": row[0], "name": row[1], "email": row[2], "password_hash": row[3]}
+    finally:
+        conn.close()
 
 
 def hash_password(password: str) -> str:
@@ -256,23 +405,14 @@ class AuthHandler(BaseHTTPRequestHandler):
                 return
 
             pw_hash = hash_password(password)
-            conn = sqlite3.connect(DB_PATH, timeout=10)
             try:
-                cur = conn.execute(
-                    "INSERT INTO users (name, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
-                    (name, email, pw_hash, int(time.time())),
-                )
-                conn.commit()
-                user = {"id": cur.lastrowid, "name": name, "email": email}
-            except sqlite3.IntegrityError:
-                conn.close()
+                user, err_code = db_create_user(name, email, pw_hash)
+            except Exception as e:
+                self._send_json(500, {"error": f"Database error: {e}"})
+                return
+            if err_code == "duplicate":
                 self._send_json(409, {"error": "An account with this email already exists. Please sign in."})
                 return
-            finally:
-                try:
-                    conn.close()
-                except Exception:
-                    pass
 
             token = sign_token(user)
             self._send_json(201, {"ok": True, "user": user, "token": token}, set_cookie=self._make_cookie(token))
@@ -286,17 +426,17 @@ class AuthHandler(BaseHTTPRequestHandler):
                 self._send_json(400, {"error": "Email and password are required."})
                 return
 
-            conn = sqlite3.connect(DB_PATH, timeout=10)
-            row = conn.execute(
-                "SELECT id, name, email, password_hash FROM users WHERE email = ?", (email,)
-            ).fetchone()
-            conn.close()
+            try:
+                row = db_find_user_by_email(email)
+            except Exception as e:
+                self._send_json(500, {"error": f"Database error: {e}"})
+                return
 
-            if not row or not verify_password(password, row[3]):
+            if not row or not verify_password(password, row["password_hash"]):
                 self._send_json(401, {"error": "Invalid email or password."})
                 return
 
-            user = {"id": row[0], "name": row[1], "email": row[2]}
+            user = {"id": row["id"], "name": row["name"], "email": row["email"]}
             token = sign_token(user)
             self._send_json(200, {"ok": True, "user": user, "token": token}, set_cookie=self._make_cookie(token))
             return
