@@ -1671,9 +1671,31 @@
         closeBtn.className = 'fm-btn';
         closeBtn.setAttribute('role', 'menuitem');
         closeBtn.setAttribute('tabindex', '0');
-        closeBtn.innerHTML = '<a href="/" style="display:flex;align-items:center;gap:10px;padding:8px 14px;text-decoration:none;color:inherit;"><span style="font-size:15px;line-height:1;">&#10005;</span><span>Close</span></a>';
-        if (aiBtn && aiBtn.parentNode === rail) rail.insertBefore(closeBtn, aiBtn);
-        else rail.appendChild(closeBtn);
+        closeBtn.innerHTML =
+          '<a href="/" style="display:flex;align-items:center;gap:12px;padding:8px 16px;text-decoration:none;color:inherit;font-size:13.5px;line-height:1.3;">' +
+            '<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;opacity:.85;">' +
+              '<path d="M5.5 2.5h5.8L15.5 6.7V16.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1z"/>' +
+              '<path d="M11 2.5V7h4.5"/>' +
+              '<circle cx="6.2" cy="14.2" r="3.6" fill="#3c3c3c" stroke="#3c3c3c"/>' +
+              '<path d="M4.9 12.9l2.6 2.6M7.5 12.9l-2.6 2.6" stroke="#ffffff" stroke-width="1.35"/>' +
+            '</svg>' +
+            '<span>Close</span>' +
+          '</a>';
+        // Place Close in the upper action group right after "Open File Location" (above the bottom spacer before AI / Advanced Settings)
+        var anchor = doc.getElementById('fm-btn-open-location') || doc.getElementById('fm-btn-history') || doc.getElementById('fm-btn-info');
+        if (!anchor) {
+          var lis = rail.querySelectorAll('li');
+          for (var ai = 0; ai < lis.length; ai++) {
+            if (/Open File Location|Version History|Rename|Info/i.test(lis[ai].textContent || '')) anchor = lis[ai];
+          }
+        }
+        if (anchor && anchor.parentNode === rail) {
+          rail.insertBefore(closeBtn, anchor.nextSibling);
+        } else if (aiBtn && aiBtn.parentNode === rail) {
+          rail.insertBefore(closeBtn, aiBtn);
+        } else {
+          rail.appendChild(closeBtn);
+        }
       } else {
         closeBtn.style.display = '';
         closeBtn.hidden = false;
