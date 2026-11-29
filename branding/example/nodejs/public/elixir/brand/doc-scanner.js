@@ -15,7 +15,7 @@
     var s = document.createElement('style');
     s.id = 'ie-scanner-style';
     s.textContent =
-      '#ie-scan-rail-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:none;background:transparent;cursor:pointer;color:inherit;font:inherit;}' +
+      '#ie-scan-rail-btn{cursor:pointer;text-decoration:none;}' +
       '#ie-scan-overlay{position:fixed;inset:0;z-index:2147483640;background:#0b1220;color:#fff;display:flex;flex-direction:column;font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overscroll-behavior:contain;}' +
       '.ie-sc-top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:rgba(15,23,42,.96);border-bottom:1px solid rgba(255,255,255,.1);flex-shrink:0;flex-wrap:wrap;}' +
       '.ie-sc-title{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;}' +
@@ -1061,10 +1061,10 @@
     if (!rail) return;
     injectScannerStyles();
 
-    var btn = document.createElement('button');
-    btn.type = 'button';
+    var btn = document.createElement('a');
+    btn.href = '#scan';
     btn.id = 'ie-scan-rail-btn';
-    btn.className = 'rail-item';
+    btn.className = 'rail-item rail-app';
     btn.title = 'Scan & Combine Documents';
     btn.innerHTML =
       '<svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0082c9" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
