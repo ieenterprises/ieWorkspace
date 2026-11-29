@@ -1672,12 +1672,12 @@
         closeBtn.setAttribute('role', 'menuitem');
         closeBtn.setAttribute('tabindex', '0');
         closeBtn.innerHTML =
-          '<a href="/" style="display:flex;align-items:center;gap:12px;padding:8px 16px;text-decoration:none;color:inherit;font-size:13.5px;line-height:1.3;">' +
-            '<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;opacity:.85;">' +
+          '<a href="/" style="display:flex;align-items:center;gap:14px;padding:8px 16px;text-decoration:none;color:inherit;font-size:13.5px;line-height:1.3;">' +
+            '<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="#444444" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;">' +
               '<path d="M5.5 2.5h5.8L15.5 6.7V16.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1z"/>' +
-              '<path d="M11 2.5V7h4.5"/>' +
-              '<circle cx="6.2" cy="14.2" r="3.6" fill="#3c3c3c" stroke="#3c3c3c"/>' +
-              '<path d="M4.9 12.9l2.6 2.6M7.5 12.9l-2.6 2.6" stroke="#ffffff" stroke-width="1.35"/>' +
+              '<path d="M11.2 2.5V6.8h4.3"/>' +
+              '<circle cx="6.2" cy="14.2" r="3.4" fill="#444444" stroke="none"/>' +
+              '<path d="M4.9 12.9l2.6 2.6M7.5 12.9l-2.6 2.6" stroke="#ffffff" stroke-width="1.15"/>' +
             '</svg>' +
             '<span>Close</span>' +
           '</a>';
