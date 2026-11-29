@@ -522,14 +522,14 @@
       strip.style.cssText = 'display:none;position:absolute;inset:0;z-index:500;background:#ffffff;padding:4px 16px;align-items:center;gap:12px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-sizing:border-box;';
       strip.innerHTML =
         '<button type="button" data-ie-custom-tab-btn="ask" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:66px;padding:6px 14px;border:1px solid transparent;border-radius:6px;background:transparent;cursor:pointer;color:#1d1d1f;font-size:12px;line-height:1.2;">' +
-          '<span style="font-size:20px;line-height:1;">&#10024;</span><span>Ask<br/>ieWorkspace AI</span>' +
+          '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#444444" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 3.5L11.2 8.8L16.5 10.5L11.2 12.2L9.5 17.5L7.8 12.2L2.5 10.5L7.8 8.8L9.5 3.5Z"/><path d="M18 13.5L19 16.5L22 17.5L19 18.5L18 21.5L17 18.5L14 17.5L17 16.5L18 13.5Z"/></svg><span>Ask<br/>ieWorkspace AI</span>' +
         '</button>' +
         '<div style="width:1px;height:48px;background:#e5e7eb;"></div>' +
         '<button type="button" data-ie-custom-tab-btn="settings" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:66px;padding:6px 14px;border:1px solid transparent;border-radius:6px;background:transparent;cursor:pointer;color:#1d1d1f;font-size:12px;line-height:1.2;">' +
-          '<span style="font-size:19px;line-height:1;">&#9881;</span><span>AI<br/>settings</span>' +
+          '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#444444" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>AI<br/>settings</span>' +
         '</button>' +
         '<button type="button" data-ie-custom-tab-btn="journal" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:66px;padding:6px 14px;border:1px solid transparent;border-radius:6px;background:transparent;cursor:pointer;color:#1d1d1f;font-size:12px;line-height:1.2;">' +
-          '<span style="font-size:19px;line-height:1;">&#128337;</span><span>AI<br/>journal</span>' +
+          '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#444444" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg><span>AI<br/>journal</span>' +
         '</button>';
 
       if (panelHost) {
@@ -1608,7 +1608,14 @@
       aiBtn.className = 'fm-btn';
       aiBtn.setAttribute('role', 'menuitem');
       aiBtn.setAttribute('tabindex', '0');
-      aiBtn.innerHTML = '<a href="#" style="display:flex;align-items:center;gap:10px;padding:8px 14px;text-decoration:none;color:inherit;"><span style="font-size:15px;">&#10024;</span><span>AI</span></a>';
+      aiBtn.innerHTML =
+        '<a href="#" style="display:flex;align-items:center;gap:14px;padding:8px 16px;text-decoration:none;color:inherit;font-size:13.5px;line-height:1.3;">' +
+          '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#444444" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink:0;">' +
+            '<path d="M9.5 3.5L11.2 8.8L16.5 10.5L11.2 12.2L9.5 17.5L7.8 12.2L2.5 10.5L7.8 8.8L9.5 3.5Z"/>' +
+            '<path d="M18 13.5L19 16.5L22 17.5L19 18.5L18 21.5L17 18.5L14 17.5L17 16.5L18 13.5Z"/>' +
+          '</svg>' +
+          '<span>AI</span>' +
+        '</a>';
       var optBtn = doc.getElementById('fm-btn-settings');
       if (optBtn && optBtn.parentNode === rail) rail.insertBefore(aiBtn, optBtn);
       else rail.appendChild(aiBtn);
@@ -1858,7 +1865,7 @@
     fab.id = 'ie-ai-fab';
     fab.type = 'button';
     fab.title = 'ieWorkspace AI (drag to move, click to open)';
-    fab.innerHTML = '<img src="' + logoSrc + '" alt="ieWorkspace AI" /><span class="ie-spark">&#10024;</span>';
+    fab.innerHTML = '<img src="' + logoSrc + '" alt="ieWorkspace AI" /><span class="ie-spark"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 3.5L11.2 8.8L16.5 10.5L11.2 12.2L9.5 17.5L7.8 12.2L2.5 10.5L7.8 8.8L9.5 3.5Z"/><path d="M18 13.5L19 16.5L22 17.5L19 18.5L18 21.5L17 18.5L14 17.5L17 16.5L18 13.5Z"/></svg></span>';
 
     try {
       var savedPos = JSON.parse(localStorage.getItem(POS_KEY) || 'null');
