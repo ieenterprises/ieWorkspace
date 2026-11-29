@@ -1681,12 +1681,18 @@
             '</svg>' +
             '<span>Close</span>' +
           '</a>';
-        // Place Close in the upper action group right after "Open File Location" (above the bottom spacer before AI / Advanced Settings)
-        var anchor = doc.getElementById('fm-btn-open-location') || doc.getElementById('fm-btn-history') || doc.getElementById('fm-btn-info');
+        // Place Close right AFTER "Open File Location" (above the bottom spacer before AI / Advanced Settings)
+        var anchor = null;
+        var lis = rail.querySelectorAll('li');
+        for (var ai = 0; ai < lis.length; ai++) {
+          if (/Open File Location/i.test(lis[ai].textContent || '')) { anchor = lis[ai]; break; }
+        }
         if (!anchor) {
-          var lis = rail.querySelectorAll('li');
-          for (var ai = 0; ai < lis.length; ai++) {
-            if (/Open File Location|Version History|Rename|Info/i.test(lis[ai].textContent || '')) anchor = lis[ai];
+          anchor = doc.getElementById('fm-btn-open-location') || doc.getElementById('fm-btn-history') || doc.getElementById('fm-btn-info');
+        }
+        if (!anchor) {
+          for (var aj = 0; aj < lis.length; aj++) {
+            if (/Version History|Rename|Info/i.test(lis[aj].textContent || '')) anchor = lis[aj];
           }
         }
         if (anchor && anchor.parentNode === rail) {
