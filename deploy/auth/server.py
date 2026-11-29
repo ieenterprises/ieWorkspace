@@ -10,9 +10,10 @@ import shutil
 import sqlite3
 import subprocess
 import time
+import urllib.request
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 PORT = int(os.environ.get("IE_AUTH_PORT", "3001"))
 DATA_DIR = os.environ.get("IE_AUTH_DATA_DIR", "/var/www/elixiroffice/Data")
@@ -25,6 +26,75 @@ PSQL_BIN = shutil.which("psql") or "/usr/bin/psql"
 COOKIE_NAME = "ie_session"
 SESSION_TTL = 60 * 60 * 24 * 30  # 30 days
 PG_READY = False
+TMP_FILES = {}
+
+
+def get_ds_jwt_secret() -> str:
+    env_sec = os.environ.get("JWT_SECRET")
+    if env_sec:
+        return env_sec
+    try:
+        if os.path.exists(DS_LOCAL_JSON):
+            with open(DS_LOCAL_JSON, "r", encoding="utf-8") as f:
+                cfg = json.load(f)
+            s = cfg.get("services", {}).get("CoAuthoring", {}).get("secret", {}).get("inbox", {}).get("string")
+            if s:
+                return str(s)
+    except Exception:
+        pass
+    return ""
+
+
+def make_hs256_jwt(payload: dict, secret: str) -> str:
+    hdr = base64.urlsafe_b64encode(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode()).rstrip(b"=")
+    bdy = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode()).rstrip(b"=")
+    sig = base64.urlsafe_b64encode(hmac.new(secret.encode("utf-8"), hdr + b"." + bdy, hashlib.sha256).digest()).rstrip(b"=")
+    return (hdr + b"." + bdy + b"." + sig).decode("ascii")
+
+
+def convert_via_docserver(raw_bytes: bytes, from_ext: str, to_ext: str, filename: str) -> bytes:
+    # Prune stale temp entries (> 2 min)
+    now = time.time()
+    for k in list(TMP_FILES.keys()):
+        if now - TMP_FILES[k][2] > 120:
+            TMP_FILES.pop(k, None)
+    tok = secrets.token_hex(16)
+    TMP_FILES[tok] = (raw_bytes, from_ext, now)
+    try:
+        payload = {
+            "async": False,
+            "filetype": from_ext.lower(),
+            "key": "ieconv_" + tok,
+            "outputtype": to_ext.lower(),
+            "title": filename or ("doc." + from_ext.lower()),
+            "url": f"http://127.0.0.1:{PORT}/api/auth/_tmp/{tok}",
+        }
+        ds_secret = get_ds_jwt_secret()
+        headers = {"Content-Type": "application/json", "Accept": "application/json"}
+        if ds_secret:
+            token = make_hs256_jwt(payload, ds_secret)
+            payload["token"] = token
+            headers["Authorization"] = "Bearer " + token
+        req = urllib.request.Request(
+            "http://127.0.0.1:8000/ConvertService.ashx",
+            data=json.dumps(payload).encode("utf-8"),
+            headers=headers,
+        )
+        with urllib.request.urlopen(req, timeout=45) as resp:
+            res_data = json.loads(resp.read().decode("utf-8"))
+        if res_data.get("error"):
+            raise RuntimeError(f"DocumentServer conversion error {res_data.get('error')}")
+        file_url = res_data.get("fileUrl")
+        if not file_url:
+            raise RuntimeError("Conversion did not return a fileUrl")
+        # Rewrite external host if needed so container fetches cleanly over loopback
+        parsed = urlparse(file_url)
+        if parsed.hostname not in ("127.0.0.1", "localhost"):
+            file_url = f"http://127.0.0.1:8000{parsed.path}" + (f"?{parsed.query}" if parsed.query else "")
+        with urllib.request.urlopen(file_url, timeout=45) as dl:
+            return dl.read()
+    finally:
+        TMP_FILES.pop(tok, None)
 
 
 def get_pg_config():
@@ -479,6 +549,23 @@ class AuthHandler(BaseHTTPRequestHandler):
                 self.end_headers()
             return
 
+        if path.startswith("/api/auth/_tmp/"):
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                self._send_json(403, {"error": "Forbidden"})
+                return
+            tok = path.split("/api/auth/_tmp/", 1)[1].strip("/")
+            item = TMP_FILES.get(tok)
+            if not item:
+                self._send_json(404, {"error": "Expired"})
+                return
+            raw_bytes = item[0]
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(len(raw_bytes)))
+            self.end_headers()
+            self.wfile.write(raw_bytes)
+            return
+
         if path == "/api/auth/me":
             user = self._current_user()
             if user:
@@ -583,6 +670,33 @@ class AuthHandler(BaseHTTPRequestHandler):
                 return
             token = sign_token(updated)
             self._send_json(200, {"ok": True, "user": updated, "token": token}, set_cookie=self._make_cookie(token))
+            return
+
+        if path == "/api/auth/convert":
+            if not self._current_user():
+                self._send_json(401, {"error": "Please sign in first."})
+                return
+            qs = parse_qs(urlparse(self.path).query)
+            from_ext = (qs.get("from", [""])[0] or "").strip().lower().lstrip(".")
+            to_ext = (qs.get("to", ["pdf"])[0] or "pdf").strip().lower().lstrip(".")
+            fname = (qs.get("name", ["document." + (from_ext or "docx")])[0] or "document.docx").strip()
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            if not from_ext or length <= 0 or length > 50 * 1024 * 1024:
+                self._send_json(400, {"error": "Invalid file or format for conversion."})
+                return
+            raw_bytes = self.rfile.read(length)
+            try:
+                out_bytes = convert_via_docserver(raw_bytes, from_ext, to_ext, fname)
+            except Exception as e:
+                self._send_json(500, {"error": str(e)})
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf" if to_ext == "pdf" else "application/octet-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(out_bytes)))
+            self._cors_headers()
+            self.end_headers()
+            self.wfile.write(out_bytes)
             return
 
         if path == "/api/auth/logout":

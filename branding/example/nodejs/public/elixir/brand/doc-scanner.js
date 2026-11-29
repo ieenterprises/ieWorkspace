@@ -388,6 +388,22 @@
   }
 
   async function uploadAndOpen(blob, fileName, targetExt, statusEl, onDone) {
+    // If user requested another format (e.g. DOCX/ODT/RTF), convert cleanly via DocumentServer /api/auth/convert before uploading!
+    if (targetExt && !fileName.toLowerCase().endsWith('.' + targetExt.toLowerCase())) {
+      var fromExt = (fileName.split('.').pop() || 'pdf').toLowerCase();
+      statusEl.textContent = 'Converting to .' + targetExt.toUpperCase() + '…';
+      try {
+        var convResp = await fetch('/api/auth/convert?from=' + encodeURIComponent(fromExt) + '&to=' + encodeURIComponent(targetExt) + '&name=' + encodeURIComponent(fileName), {
+          method: 'POST',
+          body: blob,
+          credentials: 'same-origin'
+        });
+        if (convResp.ok) {
+          blob = await convResp.blob();
+          fileName = fileName.replace(/\.[^.]+$/, '') + '.' + targetExt.toLowerCase();
+        }
+      } catch (e) {}
+    }
     statusEl.textContent = 'Saving ' + fileName + ' to ieWorkspace…';
     var fd = new FormData();
     fd.append('uploadedFile', blob, fileName);
@@ -403,20 +419,6 @@
       return;
     }
     var savedName = data.filename || fileName;
-    // If user requested another format (e.g. convert combined PDF -> DOCX/ODT/RTF/TXT), ask DocumentServer /convert
-    if (targetExt && !savedName.toLowerCase().endsWith('.' + targetExt.toLowerCase())) {
-      statusEl.textContent = 'Converting to .' + targetExt.toUpperCase() + '…';
-      try {
-        var convRes = await fetch('/convert', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'same-origin',
-          body: JSON.stringify({ filename: savedName, filetype: targetExt })
-        });
-        var convData = await convRes.json().catch(function () { return {}; });
-        if (convRes.ok && convData.filename) savedName = convData.filename;
-      } catch (e) {}
-    }
     statusEl.textContent = 'Opening ' + savedName + '…';
     window.location.href = '/editor?fileName=' + encodeURIComponent(savedName);
   }
@@ -471,7 +473,7 @@
       '<div class="ie-sc-tray" id="ie-sc-tray" style="display:none;"></div>' +
       '<input type="file" id="ie-sc-file-cam" accept="image/*" capture="environment" style="display:none;" />' +
       '<input type="file" id="ie-sc-file-gal" accept="image/*" style="display:none;" />' +
-      '<input type="file" id="ie-cb-files" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.md,.docx" multiple style="display:none;" />';
+      '<input type="file" id="ie-cb-files" accept=".pdf,.docx,.doc,.xlsx,.xls,.pptx,.ppt,.odt,.ods,.odp,.rtf,.csv,.txt,.md,.jpg,.jpeg,.png,.webp" multiple style="display:none;" />';
 
     document.body.appendChild(ov);
 
@@ -788,7 +790,15 @@
       });
     }
 
-    /* ---- TAB 2: COMBINE DOCUMENTS (Add Files, Arrange Order, Combine & Save in Any Format) ---- */
+    /* ---- TAB 2: COMBINE DOCUMENTS (All Formats + Arrange Order + Live Preview + Save) ---- */
+    var lastMergedPdfBlob = null;
+    var lastMergedPageCount = 0;
+    var lastPreviewUrl = '';
+
+    function revokePreviewUrl() {
+      if (lastPreviewUrl) { try { URL.revokeObjectURL(lastPreviewUrl); } catch (e) {} lastPreviewUrl = ''; }
+    }
+
     function getServerFileList() {
       var names = [];
       var rows = document.querySelectorAll('table#files tbody tr');
@@ -797,11 +807,110 @@
         if (link) {
           try {
             var fn = new URL(link.href, window.location.origin).searchParams.get('fileName');
-            if (fn && /\.(pdf|jpg|jpeg|png|webp|txt|md)$/i.test(fn)) names.push(fn);
+            if (fn && /\.(pdf|docx|doc|xlsx|xls|pptx|ppt|odt|ods|odp|rtf|csv|txt|md|jpg|jpeg|png|webp)$/i.test(fn)) names.push(fn);
           } catch (e) {}
         }
       }
       return names;
+    }
+
+    async function buildMergedPdf(stEl) {
+      stEl.textContent = 'Loading PDF combiner engine…';
+      var PDFLib = await loadPdfLib();
+      var mergedPdf = await PDFLib.PDFDocument.create();
+
+      for (var i = 0; i < combineItems.length; i++) {
+        var it = combineItems[i];
+        stEl.textContent = 'Processing (' + (i + 1) + '/' + combineItems.length + '): ' + it.name + '…';
+        var bytes;
+        if (it.serverName) {
+          var r = await fetch('/download?fileName=' + encodeURIComponent(it.serverName), { credentials: 'same-origin' });
+          if (!r.ok) throw new Error('Could not fetch ' + it.serverName);
+          bytes = new Uint8Array(await r.arrayBuffer());
+        } else {
+          bytes = new Uint8Array(await it.file.arrayBuffer());
+        }
+
+        if (it.ext === 'pdf') {
+          var srcPdf = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
+          var copied = await mergedPdf.copyPages(srcPdf, srcPdf.getPageIndices());
+          copied.forEach(function (pg) { mergedPdf.addPage(pg); });
+        } else if (/^(jpg|jpeg|png|webp)$/.test(it.ext)) {
+          var jpgPage = await fileToJpegPage(it.file || new File([bytes], it.name));
+          var imgObj = await mergedPdf.embedJpg(jpgPage.jpegBytes);
+          var land = jpgPage.width > jpgPage.height;
+          var pw = land ? 842 : 595, ph = land ? 595 : 842;
+          var sc = Math.min((pw - 24) / jpgPage.width, (ph - 24) / jpgPage.height);
+          var dw = jpgPage.width * sc, dh = jpgPage.height * sc;
+          var page = mergedPdf.addPage([pw, ph]);
+          page.drawImage(imgObj, { x: (pw - dw) / 2, y: (ph - dh) / 2, width: dw, height: dh });
+        } else {
+          // Word (.docx/.doc/.odt/.rtf), Excel (.xlsx/.xls/.ods/.csv), PowerPoint (.pptx/.ppt/.odp), TXT/MD -> native DocumentServer PDF conversion!
+          stEl.textContent = 'Converting ' + it.name + ' to PDF (' + (i + 1) + '/' + combineItems.length + ')…';
+          var convRes = await fetch('/api/auth/convert?from=' + encodeURIComponent(it.ext) + '&to=pdf&name=' + encodeURIComponent(it.name), {
+            method: 'POST',
+            body: bytes,
+            credentials: 'same-origin'
+          });
+          if (!convRes.ok) {
+            if (/^(txt|md)$/.test(it.ext)) {
+              var txt = new TextDecoder().decode(bytes);
+              var txtPage = textToJpegPage(txt, it.name);
+              var tImg = await mergedPdf.embedJpg(txtPage.jpegBytes);
+              var tp = mergedPdf.addPage([595, 842]);
+              tp.drawImage(tImg, { x: 0, y: 0, width: 595, height: 842 });
+              continue;
+            }
+            var errData = await convRes.json().catch(function () { return {}; });
+            throw new Error('Could not convert ' + it.name + ': ' + (errData.error || ('HTTP ' + convRes.status)));
+          }
+          var pdfBytes = new Uint8Array(await convRes.arrayBuffer());
+          var convPdf = await PDFLib.PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+          var convPages = await mergedPdf.copyPages(convPdf, convPdf.getPageIndices());
+          convPages.forEach(function (pg) { mergedPdf.addPage(pg); });
+        }
+      }
+
+      var pageCount = mergedPdf.getPageCount();
+      if (pageCount < 1) throw new Error('No pages could be merged. Please check your selected files.');
+      var outBytes = await mergedPdf.save();
+      lastMergedPageCount = pageCount;
+      lastMergedPdfBlob = new Blob([outBytes], { type: 'application/pdf' });
+      return lastMergedPdfBlob;
+    }
+
+    function showCombinePreviewView(baseName, fmt) {
+      revokePreviewUrl();
+      lastPreviewUrl = URL.createObjectURL(lastMergedPdfBlob);
+      var sizeKb = (lastMergedPdfBlob.size / 1024).toFixed(1);
+      stageEl.innerHTML =
+        '<div style="width:100%;max-width:860px;height:calc(100dvh - 110px);background:#fff;color:#0f172a;border-radius:16px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.45);">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid #e2e8f0;background:#f8fafc;flex-wrap:wrap;">' +
+            '<div><strong style="font-size:15px;">Merged Preview</strong> <span style="font-size:12.5px;color:#64748b;margin-left:8px;">' + lastMergedPageCount + ' ' + (lastMergedPageCount === 1 ? 'page' : 'pages') + ' · ' + sizeKb + ' KB</span></div>' +
+            '<div style="display:flex;gap:8px;align-items:center;">' +
+              '<button type="button" class="ie-sc-btn" id="ie-cb-back-edit" style="color:#0f172a;border-color:#cbd5e1;background:#fff;">&larr; Edit Order</button>' +
+              '<button type="button" class="ie-sc-btn primary" id="ie-cb-save-now">Save as .' + fmt.toUpperCase() + ' &amp; Open</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="ie-sc-status" id="ie-cb-prev-st" style="padding:6px 16px 0;margin:0;"></div>' +
+          '<iframe src="' + lastPreviewUrl + '" title="Merged document preview" style="flex:1;width:100%;border:none;background:#e2e8f0;"></iframe>' +
+        '</div>';
+
+      stageEl.querySelector('#ie-cb-back-edit').addEventListener('click', function () {
+        revokePreviewUrl();
+        showCombineView();
+      });
+      stageEl.querySelector('#ie-cb-save-now').addEventListener('click', async function () {
+        var btn = stageEl.querySelector('#ie-cb-save-now');
+        var st = stageEl.querySelector('#ie-cb-prev-st');
+        btn.disabled = true;
+        try {
+          await uploadAndOpen(lastMergedPdfBlob, baseName + '.pdf', fmt, st, function () { revokePreviewUrl(); closeAll(); });
+        } catch (err) {
+          st.textContent = 'Save failed: ' + (err && err.message ? err.message : String(err));
+          btn.disabled = false;
+        }
+      });
     }
 
     function showCombineView() {
@@ -809,7 +918,7 @@
       stageEl.innerHTML =
         '<div class="ie-sc-card">' +
           '<h3>Combine Documents</h3>' +
-          '<p class="sub">Select multiple PDFs, images, or text files, arrange their exact order with ▲ / ▼, then combine and save into your chosen format.</p>' +
+          '<p class="sub">Combine Word, Excel, PowerPoint, PDF, Images, or Text files in your exact order — then preview every page before saving.</p>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">' +
             '<button type="button" class="ie-sc-btn primary" id="ie-cb-add-dev">+ Add Files from Device</button>' +
             '<button type="button" class="ie-sc-btn" id="ie-cb-add-srv" style="color:#0f172a;border-color:#cbd5e1;background:#fff;">+ Add from My Files</button>' +
@@ -826,7 +935,8 @@
             '<option value="rtf">Rich Text (.rtf)</option>' +
           '</select>' +
           '<div class="ie-sc-status" id="ie-cb-status"></div>' +
-          '<div style="display:flex;justify-content:flex-end;gap:8px;">' +
+          '<div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">' +
+            '<button type="button" class="ie-sc-btn" id="ie-cb-preview" style="color:#0082c9;border-color:#0082c9;background:#f0f9ff;">&#128065; Preview Merged</button>' +
             '<button type="button" class="ie-sc-btn primary" id="ie-cb-go">Combine &amp; Open</button>' +
           '</div>' +
         '</div>';
@@ -836,8 +946,9 @@
       var stEl = stageEl.querySelector('#ie-cb-status');
 
       function renderCombineList() {
+        lastMergedPdfBlob = null;
         if (!combineItems.length) {
-          listEl.innerHTML = '<div style="padding:18px;text-align:center;color:#64748b;font-size:13px;border:1.5px dashed #cbd5e1;border-radius:10px;">No files added yet. Add 2 or more PDFs, images, or text files to combine.</div>';
+          listEl.innerHTML = '<div style="padding:18px;text-align:center;color:#64748b;font-size:13px;border:1.5px dashed #cbd5e1;border-radius:10px;">No files added yet. Add 2 or more PDFs, Word, Excel, PowerPoint, or image files to combine.</div>';
           return;
         }
         listEl.innerHTML = '';
@@ -884,7 +995,7 @@
         if (srvPicker.style.display === 'block') { srvPicker.style.display = 'none'; return; }
         var srvFiles = getServerFileList();
         if (!srvFiles.length) {
-          srvPicker.innerHTML = '<div style="font-size:12.5px;color:#64748b;">No PDF or image files found in My Files yet.</div>';
+          srvPicker.innerHTML = '<div style="font-size:12.5px;color:#64748b;">No documents found in My Files yet.</div>';
         } else {
           srvPicker.innerHTML = '<div style="font-size:12px;font-weight:700;margin-bottom:6px;color:#334155;">Click a file to add to combine order:</div><div style="display:flex;flex-wrap:wrap;gap:6px;" id="ie-cb-srv-chips"></div>';
           var box = srvPicker.querySelector('#ie-cb-srv-chips');
@@ -904,61 +1015,35 @@
         srvPicker.style.display = 'block';
       });
 
-      stageEl.querySelector('#ie-cb-go').addEventListener('click', async function () {
-        if (combineItems.length < 1) {
-          stEl.textContent = 'Please add at least one file to combine.';
-          return;
-        }
-        var btn = stageEl.querySelector('#ie-cb-go');
+      stageEl.querySelector('#ie-cb-preview').addEventListener('click', async function () {
+        if (combineItems.length < 1) { stEl.textContent = 'Please add at least one file to preview.'; return; }
+        var pBtn = stageEl.querySelector('#ie-cb-preview');
+        var gBtn = stageEl.querySelector('#ie-cb-go');
         var baseName = (stageEl.querySelector('#ie-cb-name').value || ('Combined_' + stamp)).trim().replace(/[\\/:*?"<>|]+/g, '_');
         var fmt = stageEl.querySelector('#ie-cb-fmt').value;
-        btn.disabled = true;
-
+        pBtn.disabled = true; gBtn.disabled = true;
         try {
-          stEl.textContent = 'Loading PDF combiner engine…';
-          var PDFLib = await loadPdfLib();
-          var mergedPdf = await PDFLib.PDFDocument.create();
+          await buildMergedPdf(stEl);
+          showCombinePreviewView(baseName, fmt);
+        } catch (err) {
+          stEl.textContent = 'Preview failed: ' + (err && err.message ? err.message : String(err));
+          pBtn.disabled = false; gBtn.disabled = false;
+        }
+      });
 
-          for (var i = 0; i < combineItems.length; i++) {
-            var it = combineItems[i];
-            stEl.textContent = 'Merging (' + (i + 1) + '/' + combineItems.length + '): ' + it.name + '…';
-            var bytes;
-            if (it.serverName) {
-              var r = await fetch('/download?fileName=' + encodeURIComponent(it.serverName), { credentials: 'same-origin' });
-              if (!r.ok) throw new Error('Could not fetch ' + it.serverName);
-              bytes = new Uint8Array(await r.arrayBuffer());
-            } else {
-              bytes = new Uint8Array(await it.file.arrayBuffer());
-            }
-
-            if (it.ext === 'pdf') {
-              var srcPdf = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
-              var copied = await mergedPdf.copyPages(srcPdf, srcPdf.getPageIndices());
-              copied.forEach(function (pg) { mergedPdf.addPage(pg); });
-            } else if (/^(jpg|jpeg|png|webp)$/.test(it.ext)) {
-              var jpgPage = await fileToJpegPage(it.file || new File([bytes], it.name));
-              var imgObj = await mergedPdf.embedJpg(jpgPage.jpegBytes);
-              var land = jpgPage.width > jpgPage.height;
-              var pw = land ? 842 : 595, ph = land ? 595 : 842;
-              var sc = Math.min((pw - 24) / jpgPage.width, (ph - 24) / jpgPage.height);
-              var dw = jpgPage.width * sc, dh = jpgPage.height * sc;
-              var page = mergedPdf.addPage([pw, ph]);
-              page.drawImage(imgObj, { x: (pw - dw) / 2, y: (ph - dh) / 2, width: dw, height: dh });
-            } else if (/^(txt|md)$/.test(it.ext)) {
-              var txt = new TextDecoder().decode(bytes);
-              var txtPage = textToJpegPage(txt, it.name);
-              var tImg = await mergedPdf.embedJpg(txtPage.jpegBytes);
-              var tp = mergedPdf.addPage([595, 842]);
-              tp.drawImage(tImg, { x: 0, y: 0, width: 595, height: 842 });
-            }
-          }
-
-          var outBytes = await mergedPdf.save();
-          var pdfBlob = new Blob([outBytes], { type: 'application/pdf' });
-          await uploadAndOpen(pdfBlob, baseName + '.pdf', fmt, stEl, closeAll);
+      stageEl.querySelector('#ie-cb-go').addEventListener('click', async function () {
+        if (combineItems.length < 1) { stEl.textContent = 'Please add at least one file to combine.'; return; }
+        var pBtn = stageEl.querySelector('#ie-cb-preview');
+        var gBtn = stageEl.querySelector('#ie-cb-go');
+        var baseName = (stageEl.querySelector('#ie-cb-name').value || ('Combined_' + stamp)).trim().replace(/[\\/:*?"<>|]+/g, '_');
+        var fmt = stageEl.querySelector('#ie-cb-fmt').value;
+        pBtn.disabled = true; gBtn.disabled = true;
+        try {
+          var blob = await buildMergedPdf(stEl);
+          await uploadAndOpen(blob, baseName + '.pdf', fmt, stEl, closeAll);
         } catch (err) {
           stEl.textContent = 'Combine failed: ' + (err && err.message ? err.message : String(err));
-          btn.disabled = false;
+          pBtn.disabled = false; gBtn.disabled = false;
         }
       });
 
