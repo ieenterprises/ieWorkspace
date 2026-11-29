@@ -16,36 +16,36 @@
     s.id = 'ie-scanner-style';
     s.textContent =
       '#ie-scan-rail-btn{cursor:pointer;text-decoration:none;}' +
-      '#ie-scan-overlay{position:fixed;inset:0;z-index:2147483640;background:#0b1220;color:#fff;display:flex;flex-direction:column;font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overscroll-behavior:contain;}' +
-      '.ie-sc-top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:rgba(15,23,42,.96);border-bottom:1px solid rgba(255,255,255,.1);flex-shrink:0;flex-wrap:wrap;}' +
-      '.ie-sc-title{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;}' +
-      '.ie-sc-tabs{display:inline-flex;background:rgba(255,255,255,.08);padding:3px;border-radius:10px;gap:3px;}' +
-      '.ie-sc-tab{height:32px;padding:0 16px;border:none;border-radius:8px;background:transparent;color:#cbd5e1;font:600 13px/1 system-ui,sans-serif;cursor:pointer;transition:background .15s,color .15s;}' +
-      '.ie-sc-tab.active{background:#0082c9;color:#fff;box-shadow:0 2px 8px rgba(0,130,201,.35);}' +
-      '.ie-sc-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 13px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#fff;font:600 13px/1 system-ui,sans-serif;cursor:pointer;white-space:nowrap;}' +
-      '.ie-sc-btn:hover{background:rgba(255,255,255,.16);}' +
+      '#ie-scan-overlay{position:fixed;inset:0;z-index:2147483640;background:#f5f7fa;color:#1d1d1f;display:flex;flex-direction:column;font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overscroll-behavior:contain;}' +
+      '.ie-sc-top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px;background:#ffffff;border-bottom:1px solid #e2e8f0;flex-shrink:0;flex-wrap:wrap;}' +
+      '.ie-sc-title{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;color:#1d1d1f;}' +
+      '.ie-sc-tabs{display:inline-flex;background:#f1f5f9;padding:3px;border-radius:10px;gap:3px;border:1px solid #e2e8f0;}' +
+      '.ie-sc-tab{height:32px;padding:0 16px;border:none;border-radius:8px;background:transparent;color:#475569;font:600 13px/1 system-ui,sans-serif;cursor:pointer;transition:background .15s,color .15s;}' +
+      '.ie-sc-tab.active{background:#0082c9;color:#fff;box-shadow:0 2px 8px rgba(0,130,201,.28);}' +
+      '.ie-sc-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 13px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#1d1d1f;font:600 13px/1 system-ui,sans-serif;cursor:pointer;white-space:nowrap;}' +
+      '.ie-sc-btn:hover{background:#f1f5f9;}' +
       '.ie-sc-btn.primary{background:#0082c9;border-color:#0082c9;color:#fff;}' +
       '.ie-sc-btn.primary:hover{background:#006da8;}' +
       '.ie-sc-btn:disabled{opacity:.5;cursor:not-allowed;}' +
-      '.ie-sc-stage{flex:1 1 auto;position:relative;overflow:auto;display:flex;align-items:center;justify-content:center;background:#050811;padding:14px;}' +
-      '.ie-sc-video{max-width:100%;max-height:100%;border-radius:12px;background:#000;object-fit:contain;}' +
-      '.ie-sc-guide{position:absolute;inset:10% 10%;border:2px dashed rgba(56,189,248,.65);border-radius:14px;pointer-events:none;box-shadow:0 0 0 9999px rgba(0,0,0,.22);}' +
-      '.ie-sc-crop-wrap{position:relative;display:inline-block;max-width:100%;max-height:100%;touch-action:none;user-select:none;}' +
-      '.ie-sc-crop-wrap canvas{display:block;max-width:100%;max-height:calc(100dvh - 260px);border-radius:6px;}' +
-      '.ie-sc-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}' +
-      '.ie-sc-pt{position:absolute;width:28px;height:28px;border-radius:50%;background:rgba(0,130,201,.92);border:3px solid #fff;box-shadow:0 3px 12px rgba(0,0,0,.5);transform:translate(-50%,-50%);cursor:grab;touch-action:none;z-index:5;}' +
-      '.ie-sc-pt:active{cursor:grabbing;transform:translate(-50%,-50%) scale(1.18);background:#38bdf8;}' +
-      '.ie-sc-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;padding:10px 12px;background:rgba(15,23,42,.96);border-top:1px solid rgba(255,255,255,.1);flex-shrink:0;}' +
-      '.ie-sc-shutter{width:62px;height:62px;border-radius:50%;border:4px solid #fff;background:#0082c9;cursor:pointer;box-shadow:0 4px 18px rgba(0,130,201,.5);display:inline-flex;align-items:center;justify-content:center;transition:transform .12s;}' +
+      '.ie-sc-stage{flex:1 1 auto;position:relative;overflow:auto;display:flex;align-items:center;justify-content:center;background:#f5f7fa;padding:14px;}' +
+      '.ie-sc-video{max-width:100%;max-height:100%;border-radius:14px;background:#0f172a;object-fit:contain;box-shadow:0 10px 30px rgba(15,23,42,.14);}' +
+      '.ie-sc-guide{position:absolute;inset:10% 10%;border:2px dashed rgba(0,130,201,.75);border-radius:14px;pointer-events:none;}' +
+      '.ie-sc-crop-wrap{position:relative;display:inline-block;max-width:100%;max-height:100%;touch-action:none;user-select:none;box-shadow:0 10px 30px rgba(15,23,42,.14);border-radius:8px;}' +
+      '.ie-sc-crop-wrap canvas{display:block;max-width:100%;max-height:calc(100dvh - 260px);border-radius:8px;}' +
+      '.ie-sc-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;border-radius:8px;}' +
+      '.ie-sc-pt{position:absolute;width:28px;height:28px;border-radius:50%;background:rgba(0,130,201,.94);border:3px solid #fff;box-shadow:0 3px 12px rgba(0,0,0,.35);transform:translate(-50%,-50%);cursor:grab;touch-action:none;z-index:5;}' +
+      '.ie-sc-pt:active{cursor:grabbing;transform:translate(-50%,-50%) scale(1.18);background:#006da8;}' +
+      '.ie-sc-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;padding:10px 12px;background:#ffffff;border-top:1px solid #e2e8f0;flex-shrink:0;}' +
+      '.ie-sc-shutter{width:62px;height:62px;border-radius:50%;border:4px solid #e0f2fe;background:#0082c9;cursor:pointer;box-shadow:0 6px 18px rgba(0,130,201,.38);display:inline-flex;align-items:center;justify-content:center;transition:transform .12s;}' +
       '.ie-sc-shutter:active{transform:scale(.93);}' +
-      '.ie-sc-filter{padding:6px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:transparent;color:#cbd5e1;font:600 12px/1 system-ui,sans-serif;cursor:pointer;}' +
+      '.ie-sc-filter{padding:6px 12px;border-radius:999px;border:1px solid #cbd5e1;background:#ffffff;color:#334155;font:600 12px/1 system-ui,sans-serif;cursor:pointer;}' +
       '.ie-sc-filter.active{background:#0082c9;border-color:#0082c9;color:#fff;}' +
-      '.ie-sc-tray{display:flex;align-items:center;gap:10px;padding:10px 12px;background:#111827;border-top:1px solid rgba(255,255,255,.08);overflow-x:auto;flex-shrink:0;}' +
-      '.ie-sc-thumb{position:relative;flex:0 0 auto;width:62px;height:82px;border-radius:8px;overflow:hidden;border:2px solid rgba(255,255,255,.22);background:#1e293b;}' +
+      '.ie-sc-tray{display:flex;align-items:center;gap:10px;padding:10px 12px;background:#ffffff;border-top:1px solid #e2e8f0;overflow-x:auto;flex-shrink:0;}' +
+      '.ie-sc-thumb{position:relative;flex:0 0 auto;width:62px;height:82px;border-radius:8px;overflow:hidden;border:2px solid #cbd5e1;background:#f8fafc;}' +
       '.ie-sc-thumb img{width:100%;height:100%;object-fit:cover;display:block;}' +
-      '.ie-sc-thumb-num{position:absolute;left:3px;bottom:3px;background:rgba(0,0,0,.72);color:#fff;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;}' +
+      '.ie-sc-thumb-num{position:absolute;left:3px;bottom:3px;background:rgba(15,23,42,.78);color:#fff;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;}' +
       '.ie-sc-thumb-del{position:absolute;right:2px;top:2px;width:18px;height:18px;border:none;border-radius:50%;background:rgba(220,38,38,.9);color:#fff;font-size:12px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;}' +
-      '.ie-sc-card{width:100%;max-width:560px;background:#fff;color:#0f172a;border-radius:16px;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.4);max-height:calc(100dvh - 120px);overflow-y:auto;}' +
+      '.ie-sc-card{width:100%;max-width:560px;background:#fff;color:#0f172a;border:1px solid #e2e8f0;border-radius:16px;padding:22px;box-shadow:0 12px 32px rgba(15,23,42,.08);max-height:calc(100dvh - 120px);overflow-y:auto;}' +
       '.ie-sc-card h3{margin:0 0 8px;font-size:18px;font-weight:700;}' +
       '.ie-sc-card p.sub{margin:0 0 14px;font-size:13px;color:#64748b;line-height:1.45;}' +
       '.ie-sc-card label{display:block;font-size:12.5px;font-weight:600;color:#334155;margin-bottom:5px;}' +
@@ -456,7 +456,7 @@
     ov.innerHTML =
       '<div class="ie-sc-top">' +
         '<div class="ie-sc-title">' +
-          '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V5a2 2 0 0 1 2-2h2"/><path d="M16 3h2a2 2 0 0 1 2 2v2"/><path d="M20 17v2a2 2 0 0 1-2 2h-2"/><path d="M8 21H6a2 2 0 0 1-2-2v-2"/><line x1="5" y1="12" x2="19" y2="12"/></svg>' +
+          '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0082c9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V5a2 2 0 0 1 2-2h2"/><path d="M16 3h2a2 2 0 0 1 2 2v2"/><path d="M20 17v2a2 2 0 0 1-2 2h-2"/><path d="M8 21H6a2 2 0 0 1-2-2v-2"/><line x1="5" y1="12" x2="19" y2="12"/></svg>' +
           '<span>ieWorkspace</span>' +
         '</div>' +
         '<div class="ie-sc-tabs" role="tablist">' +
@@ -597,7 +597,7 @@
             '<div style="text-align:center;max-width:360px;padding:24px;">' +
               '<div style="font-size:40px;margin-bottom:10px;">&#128247;</div>' +
               '<h3 style="margin:0 0 8px;font-size:18px;">Scan a Document</h3>' +
-              '<p style="margin:0 0 18px;font-size:13.5px;color:#94a3b8;line-height:1.5;">Tap <strong>Phone Camera</strong> to snap a photo or choose an image from your <strong>Gallery</strong>, then drag the 4 corners to straighten it.</p>' +
+              '<p style="margin:0 0 18px;font-size:13.5px;color:#475569;line-height:1.5;">Tap <strong>Phone Camera</strong> to snap a photo or choose an image from your <strong>Gallery</strong>, then drag the 4 corners to straighten it.</p>' +
               '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">' +
                 '<button type="button" class="ie-sc-btn primary" id="ie-sc-fb-cam">Open Phone Camera</button>' +
                 '<button type="button" class="ie-sc-btn" id="ie-sc-fb-gal">Choose from Gallery</button>' +
