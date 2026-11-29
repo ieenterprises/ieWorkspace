@@ -65,7 +65,8 @@
       '.ie-bulk-btn.danger{border-color:#fca5a5;color:#b91c1c;}' +
       '.ie-bulk-btn.danger:hover{background:#fef2f2;}' +
       '.ie-chk-col{width:34px;text-align:center;padding:0 4px !important;}' +
-      '.ie-row-chk,.ie-all-chk{width:15px;height:15px;cursor:pointer;accent-color:#0082c9;}';
+      '.ie-row-chk,.ie-all-chk{width:15px;height:15px;cursor:pointer;accent-color:#0082c9;}' +
+      'dialog#name-dialog,dialog.name-dialog{display:none!important;visibility:hidden!important;}';
     document.head.appendChild(style);
   }
 
@@ -303,20 +304,66 @@
 
     setupRecentMultiSelect();
 
-    // Sync signed-in ieWorkspace user, suppress anonymous "What's your name?" prompt, and add Sign out
+    // Open documents in the SAME tab on Web & Android (instead of spawning new tabs)
+    (function setupSameTabNavigation() {
+      function stripBlankTargets(root) {
+        var links = (root || document).querySelectorAll('a[target="_blank"]');
+        for (var i = 0; i < links.length; i++) {
+          var a = links[i];
+          if (a.closest('#ie-dl-wrap')) continue; // keep external GitHub installer downloads untouched
+          var href = a.getAttribute('href') || '';
+          if (/(^|\/)(editor|create)\b/i.test(href) || !/^https?:\/\//i.test(href)) {
+            a.removeAttribute('target');
+          }
+        }
+      }
+      stripBlankTargets(document);
+      var linkMo = new MutationObserver(function () { stripBlankTargets(document); });
+      linkMo.observe(document.body, { childList: true, subtree: true });
+
+      var origOpen = window.open;
+      if (typeof origOpen === 'function') {
+        window.open = function (url, target, features) {
+          var s = String(url || '');
+          if (s && (/(^|\/)(editor|create)\b/i.test(s) || s.indexOf(window.location.origin + '/editor') === 0)) {
+            window.location.href = s;
+            return window;
+          }
+          return origOpen.apply(this, arguments);
+        };
+      }
+    })();
+
+    // Sync signed-in ieWorkspace user, completely block anonymous "What's your name?" modal, and add Sign out
     (function setupWebAuthProfile() {
+      // Block showModal() for the legacy name prompt so it never flashes
+      if (window.HTMLDialogElement && HTMLDialogElement.prototype.showModal && !HTMLDialogElement.prototype._iePatched) {
+        var origShowModal = HTMLDialogElement.prototype.showModal;
+        HTMLDialogElement.prototype.showModal = function () {
+          var txt = (this && this.textContent) || '';
+          if (this && (this.id === 'name-dialog' || /What.{1,3}s your name/i.test(txt))) {
+            this.removeAttribute('open');
+            this.style.display = 'none';
+            return;
+          }
+          return origShowModal.apply(this, arguments);
+        };
+        HTMLDialogElement.prototype._iePatched = true;
+      }
+
       function dismissNameDialog() {
-        var dlgs = document.querySelectorAll('dialog[open]');
+        var dlgs = document.querySelectorAll('dialog');
         for (var i = 0; i < dlgs.length; i++) {
           var txt = dlgs[i].textContent || '';
-          if (/What.{1,3}s your name/i.test(txt)) {
-            try { dlgs[i].close(); } catch (e) { dlgs[i].removeAttribute('open'); }
+          if (dlgs[i].id === 'name-dialog' || /What.{1,3}s your name/i.test(txt)) {
+            dlgs[i].style.display = 'none';
+            try { if (dlgs[i].open) dlgs[i].close(); } catch (e) { dlgs[i].removeAttribute('open'); }
           }
         }
       }
       dismissNameDialog();
       var mo = new MutationObserver(dismissNameDialog);
-      mo.observe(document.body, { attributes: true, subtree: true, attributeFilter: ['open'] });
+      mo.observe(document.body, { childList: true, attributes: true, subtree: true, attributeFilter: ['open'] });
 
       fetch('/api/auth/me', { credentials: 'same-origin' })
         .then(function (r) { return r.ok ? r.json() : null; })

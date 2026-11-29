@@ -1656,6 +1656,36 @@
     });
     mo.observe(aiBtn, { attributes: true, attributeFilter: ['style', 'hidden', 'class'] });
 
+    // On Web & Android (non-Desktop), ensure File -> Close exists across Word, Excel, Presentation, AND PDF and returns straight to Home ("/")
+    if (!document.getElementById('workspace')) {
+      var closeBtn = doc.getElementById('fm-btn-close') || doc.getElementById('fm-btn-ie-close');
+      if (!closeBtn) {
+        var allItems = rail.querySelectorAll('li');
+        for (var ci = 0; ci < allItems.length; ci++) {
+          if (/^\s*Close\s*$/i.test(allItems[ci].textContent || '')) { closeBtn = allItems[ci]; break; }
+        }
+      }
+      if (!closeBtn) {
+        closeBtn = doc.createElement('li');
+        closeBtn.id = 'fm-btn-ie-close';
+        closeBtn.className = 'fm-btn';
+        closeBtn.setAttribute('role', 'menuitem');
+        closeBtn.setAttribute('tabindex', '0');
+        closeBtn.innerHTML = '<a href="/" style="display:flex;align-items:center;gap:10px;padding:8px 14px;text-decoration:none;color:inherit;"><span style="font-size:15px;line-height:1;">&#10005;</span><span>Close</span></a>';
+        if (aiBtn && aiBtn.parentNode === rail) rail.insertBefore(closeBtn, aiBtn);
+        else rail.appendChild(closeBtn);
+      } else {
+        closeBtn.style.display = '';
+        closeBtn.hidden = false;
+      }
+      closeBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        try { (window.top || window).location.href = '/'; } catch (err) { window.location.href = '/'; }
+      }, true);
+    }
+
     window._ieOpenFileAI = function () {
       try {
         var fileTab = doc.querySelector('#file-menu-btn, [data-tab="file"], .ribtab-file, a[href="#file"]');
