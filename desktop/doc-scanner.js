@@ -78,12 +78,21 @@
       '.ie-ocr-page-badge{position:absolute;top:10px;right:10px;z-index:6;padding:4px 10px;border-radius:999px;font:700 11px/1 system-ui,sans-serif;letter-spacing:.02em;background:rgba(15,23,42,.72);color:#fff;backdrop-filter:blur(4px);box-shadow:0 2px 8px rgba(0,0,0,.18);}' +
       '.ie-ocr-page-card.scanning .ie-ocr-page-badge{background:#0082c9;}' +
       '.ie-ocr-page-card.done .ie-ocr-page-badge{background:#059669;}' +
-      '.ie-ocr-scan-veil{position:absolute;left:0;right:0;top:0;height:0%;z-index:3;pointer-events:none;background:linear-gradient(180deg,rgba(14,165,233,.13) 0%,rgba(56,189,248,.24) 78%,rgba(0,130,201,.38) 100%);transition:height .35s linear,opacity .6s ease;}' +
-      '.ie-ocr-scan-cloud{position:absolute;left:-8%;right:-8%;top:0%;height:56px;z-index:4;pointer-events:none;transform:translateY(-50%);opacity:0;background:radial-gradient(ellipse at center,rgba(56,189,248,.62) 0%,rgba(0,130,201,.34) 48%,rgba(0,130,201,0) 80%);border-bottom:2px solid rgba(0,130,201,.9);box-shadow:0 4px 22px rgba(56,189,248,.6);transition:top .35s linear,opacity .25s ease;}' +
+      '.ie-ocr-scan-veil{position:absolute;left:0;right:0;top:0;height:0%;z-index:3;pointer-events:none;background:linear-gradient(180deg,rgba(14,165,233,.10) 0%,rgba(56,189,248,.22) 78%,rgba(0,130,201,.34) 100%);transition:height 80ms linear,opacity .6s ease;}' +
+      '.ie-ocr-scan-cloud{position:absolute;left:-8%;right:-8%;top:0%;height:68px;z-index:4;pointer-events:none;transform:translateY(-50%);opacity:0;background:radial-gradient(ellipse at center,rgba(56,189,248,.62) 0%,rgba(0,130,201,.34) 48%,rgba(0,130,201,0) 80%);border-bottom:2px solid rgba(0,130,201,.92);border-top:2px solid rgba(56,189,248,.45);box-shadow:0 0 26px rgba(56,189,248,.65);transition:top 80ms linear,opacity .25s ease;}' +
       '.ie-ocr-page-card.scanning .ie-ocr-scan-cloud{opacity:1;}' +
       '.ie-ocr-page-card.done .ie-ocr-scan-cloud{opacity:0;}' +
-      '.ie-ocr-page-card.done .ie-ocr-scan-veil{background:rgba(16,185,129,.12);opacity:0;}' +
-      '.ie-ocr-skeleton{max-width:794px;margin:0 auto 18px;padding:28px 34px;background:#fff;border-radius:6px;border:1.5px dashed #93c5fd;box-shadow:0 4px 14px rgba(15,23,42,.08);color:#0369a1;font:600 13.5px/1.5 system-ui,sans-serif;display:flex;align-items:center;gap:10px;}' +
+      '.ie-ocr-page-card.done .ie-ocr-scan-veil{background:rgba(16,185,129,.10);opacity:0;}' +
+      '.ie-ocr-page-cap{padding:8px 12px;background:#f8fafc;border-top:1px solid #e2e8f0;font:600 11.5px/1.4 system-ui,sans-serif;color:#334155;display:flex;flex-wrap:wrap;gap:6px;align-items:center;}' +
+      '.ie-ocr-cap-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:#e0f2fe;color:#0369a1;font-size:11px;font-weight:700;}' +
+      '.ie-ocr-cap-chip.ok{background:#dcfce7;color:#15803d;}' +
+      '.ie-ocr-skeleton{max-width:794px;margin:0 auto 18px;padding:24px 28px;background:#fff;border-radius:10px;border:1.5px dashed #93c5fd;box-shadow:0 6px 18px rgba(15,23,42,.08);color:#0f172a;font:13.5px/1.5 system-ui,sans-serif;}' +
+      '.ie-ocr-skel-bar{height:8px;border-radius:999px;background:#e2e8f0;overflow:hidden;margin:10px 0 12px;}' +
+      '.ie-ocr-skel-fill{height:100%;width:5%;background:linear-gradient(90deg,#0082c9,#38bdf8);transition:width .25s ease;}' +
+      '.ie-ocr-skel-feed{display:flex;flex-direction:column;gap:6px;margin-top:8px;font-size:12.5px;color:#475569;}' +
+      '.ie-ocr-skel-step{display:flex;align-items:center;gap:8px;opacity:.45;transition:opacity .25s,color .25s;}' +
+      '.ie-ocr-skel-step.active{opacity:1;color:#0369a1;font-weight:600;}' +
+      '.ie-ocr-skel-step.done{opacity:1;color:#15803d;}' +
       '@keyframes ieOcrPulse{0%,100%{opacity:.45;}50%{opacity:1;}}' +
       '.ie-ocr-dot{width:10px;height:10px;border-radius:50%;background:#0082c9;animation:ieOcrPulse 1s infinite ease-in-out;flex-shrink:0;}' +
       '.ie-ocr-page-sep{margin:16px 0;border:none;border-top:1.5px dashed #cbd5e1;}';
@@ -2195,51 +2204,97 @@
                 ui.origPane.appendChild(cardEl);
                 try { cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
 
-                // Mount live reading placeholder on Right Pane
+                // Mount live reading progress + captured-items feed on Right Pane
                 var skelEl = document.createElement('div');
                 skelEl.className = 'ie-ocr-skeleton';
-                skelEl.innerHTML = '<span class="ie-ocr-dot"></span><span>AI is reading Page ' + p + ' of ' + totalPages + ' — watch the highlight cloud cover every section on the left…</span>';
+                skelEl.innerHTML =
+                  '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">' +
+                    '<div style="display:flex;align-items:center;gap:8px;font-weight:700;color:#0369a1;"><span class="ie-ocr-dot"></span><span>Reading Page ' + p + ' of ' + totalPages + '</span></div>' +
+                    '<span class="ie-ocr-skel-pct" style="font-weight:700;color:#0082c9;font-size:13px;">0%</span>' +
+                  '</div>' +
+                  '<div class="ie-ocr-skel-bar"><div class="ie-ocr-skel-fill"></div></div>' +
+                  '<div class="ie-ocr-skel-feed">' +
+                    '<div class="ie-ocr-skel-step active" data-st="0">&#9679; Scanning full page layout, margins &amp; colors…</div>' +
+                    '<div class="ie-ocr-skel-step" data-st="1">&#9679; Capturing headings, paragraphs &amp; handwritten text…</div>' +
+                    '<div class="ie-ocr-skel-step" data-st="2">&#9679; Mapping tables, borders &amp; column widths…</div>' +
+                    '<div class="ie-ocr-skel-step" data-st="3">&#9679; Extracting logos, stamps &amp; transparent signatures…</div>' +
+                  '</div>';
                 ui.sheetEl.appendChild(skelEl);
                 try { skelEl.scrollIntoView({ behavior: 'smooth', block: 'end' }); } catch (e) {}
 
-                function setCloudPct(pct) {
-                  var clamped = Math.max(2, Math.min(100, pct));
-                  veilEl.style.height = clamped + '%';
-                  cloudEl.style.top = clamped + '%';
-                  badgeEl.textContent = 'AI Reading Page ' + p + '/' + totalPages + ' (' + Math.round(clamped) + '%)';
-                  var overall = Math.round((((p - 1) + (clamped / 100)) / totalPages) * 100);
+                var skelPctEl = skelEl.querySelector('.ie-ocr-skel-pct');
+                var skelFillEl = skelEl.querySelector('.ie-ocr-skel-fill');
+                var skelSteps = skelEl.querySelectorAll('.ie-ocr-skel-step');
+
+                function updateReadingProgress(pct, cloudPos, dirLabel) {
+                  var pClamped = Math.max(2, Math.min(100, pct));
+                  var cPos = Math.max(0, Math.min(100, cloudPos));
+                  veilEl.style.height = cPos + '%';
+                  cloudEl.style.top = cPos + '%';
+                  badgeEl.textContent = 'Page ' + p + '/' + totalPages + ' · ' + Math.round(pClamped) + '%' + (dirLabel ? (' ' + dirLabel) : '');
+                  skelPctEl.textContent = Math.round(pClamped) + '%';
+                  skelFillEl.style.width = pClamped + '%';
+                  var overall = Math.round((((p - 1) + (pClamped / 100)) / totalPages) * 100);
                   ui.progBar.style.width = Math.min(99, Math.max(3, overall)) + '%';
+                  var activeStep = pClamped < 28 ? 0 : (pClamped < 55 ? 1 : (pClamped < 80 ? 2 : 3));
+                  for (var si = 0; si < skelSteps.length; si++) {
+                    skelSteps[si].classList.toggle('done', si < activeStep || pClamped >= 100);
+                    skelSteps[si].classList.toggle('active', si === activeStep && pClamped < 100);
+                    if (si < activeStep || pClamped >= 100) {
+                      skelSteps[si].innerHTML = '&#10003; ' + skelSteps[si].textContent.replace(/^[\u25CF\u2713]\s*/, '');
+                    }
+                  }
                 }
 
-                // 3. Sweep the Highlight Cloud down the page while AI / OCR reads every line
-                var sweepTimer = null;
-                var sweepPct = 6;
-                setCloudPct(sweepPct);
+                // 3. Unhurried continuous Down -> Up -> Down -> Up Highlight Cloud sweep across 0% <-> 100%
+                var cloudPos = 0;
+                var cloudDir = 1; // 1 = sweeping down, -1 = sweeping up
+                var readPct = 4;
+                var passesCompleted = 0;
+                updateReadingProgress(readPct, cloudPos, '↓');
+
+                var sweepTimer = setInterval(function () {
+                  cloudPos += cloudDir * 2.4; // ~2.5s per full pass top-to-bottom, smooth & unhurried
+                  if (cloudPos >= 100) {
+                    cloudPos = 100;
+                    cloudDir = -1;
+                    passesCompleted++;
+                  } else if (cloudPos <= 0) {
+                    cloudPos = 0;
+                    cloudDir = 1;
+                    passesCompleted++;
+                  }
+                  if (engine === 'ai') {
+                    var step = readPct < 45 ? 1.1 : (readPct < 75 ? 0.65 : 0.25);
+                    readPct = Math.min(94, readPct + step);
+                  }
+                  updateReadingProgress(readPct, cloudPos, cloudDir > 0 ? '↓' : '↑');
+                }, 60);
 
                 var pageFrag;
-                if (engine === 'ai') {
-                  ui.statusEl.textContent = 'AI Vision reading page ' + p + ' of ' + totalPages + ' (' + curAiCfg.model + ')…';
-                  sweepTimer = setInterval(function () {
-                    // Smoothly sweep highlight cloud across the page from top to bottom while waiting for AI Vision
-                    var step = sweepPct < 55 ? 5.5 : (sweepPct < 82 ? 2.6 : 0.8);
-                    sweepPct = Math.min(93, sweepPct + step);
-                    setCloudPct(sweepPct);
-                  }, 320);
-                  try {
+                try {
+                  if (engine === 'ai') {
+                    ui.statusEl.textContent = 'AI Vision scanning Page ' + p + ' of ' + totalPages + ' (' + curAiCfg.model + ')…';
                     pageFrag = await ocrPageWithAiVision(pgObj, curAiCfg);
-                  } finally {
-                    clearInterval(sweepTimer);
+                  } else {
+                    ui.statusEl.textContent = 'Built-in OCR scanning Page ' + p + ' of ' + totalPages + '…';
+                    pageFrag = await ocrPageWithTesseract(pgObj, function (prog) {
+                      readPct = Math.max(readPct, Math.min(96, prog * 96));
+                    });
                   }
-                } else {
-                  ui.statusEl.textContent = 'Built-in OCR reading page ' + p + ' of ' + totalPages + '…';
-                  pageFrag = await ocrPageWithTesseract(pgObj, function (prog) {
-                    setCloudPct(Math.max(8, prog * 96));
-                  });
+                } finally {
+                  clearInterval(sweepTimer);
                 }
 
-                // 4. Complete sweep to 100% -> mark page Covered (emerald check) -> insert editable replica!
-                setCloudPct(100);
-                await new Promise(function (r) { setTimeout(r, 260); });
+                // Ensure at least one clean finishing sweep down to 100% so the user sees the full page covered!
+                while (cloudPos < 100) {
+                  cloudPos = Math.min(100, cloudPos + 6);
+                  readPct = Math.min(99, Math.max(readPct, cloudPos));
+                  updateReadingProgress(readPct, cloudPos, '↓');
+                  await new Promise(function (r) { setTimeout(r, 35); });
+                }
+                updateReadingProgress(100, 100, '');
+                await new Promise(function (r) { setTimeout(r, 320); });
                 cardEl.classList.remove('scanning');
                 cardEl.classList.add('done');
                 badgeEl.innerHTML = '&#10003; Page ' + p + '/' + totalPages + ' Covered';
@@ -2252,6 +2307,22 @@
                 var fragHolder = document.createElement('div');
                 fragHolder.innerHTML = wrappedFrag;
                 var insertedNode = fragHolder.firstElementChild || fragHolder;
+
+                // Inspect real captured elements on this page & display a live Captured Summary strip on the left page card!
+                var wordCount = (insertedNode.textContent || '').trim().split(/\s+/).filter(Boolean).length;
+                var tableCount = insertedNode.querySelectorAll('table').length;
+                var imgCount = insertedNode.querySelectorAll('img').length;
+                var headingCount = insertedNode.querySelectorAll('h1,h2,h3,h4,strong,b').length;
+                var capBar = document.createElement('div');
+                capBar.className = 'ie-ocr-page-cap';
+                var chips = ['<span class="ie-ocr-cap-chip ok">&#10003; Captured</span>'];
+                chips.push('<span class="ie-ocr-cap-chip">' + wordCount + ' words</span>');
+                if (tableCount > 0) chips.push('<span class="ie-ocr-cap-chip">' + tableCount + (tableCount === 1 ? ' table' : ' tables') + '</span>');
+                if (imgCount > 0) chips.push('<span class="ie-ocr-cap-chip">' + imgCount + (imgCount === 1 ? ' logo/signature' : ' logos/signatures') + '</span>');
+                if (headingCount > 0) chips.push('<span class="ie-ocr-cap-chip">' + headingCount + ' styled blocks</span>');
+                capBar.innerHTML = chips.join('');
+                cardEl.appendChild(capBar);
+
                 if (p > 1) {
                   var sep = document.createElement('hr');
                   sep.className = 'ie-ocr-page-sep';
