@@ -2,6 +2,26 @@
 (function () {
   'use strict';
 
+  // Ensure every non-editor page uses the round ieWorkspace Business Logo PNG favicon (never the flask)
+  try {
+    if (!/^\/(?:example\/)?editor\b/.test(window.location.pathname)) {
+      var head = document.head || document.getElementsByTagName('head')[0];
+      if (head) {
+        var oldIcons = head.querySelectorAll('link[rel~="icon"], link[rel="shortcut icon"]');
+        for (var oi = 0; oi < oldIcons.length; oi++) oldIcons[oi].remove();
+        var pngIcon = document.createElement('link');
+        pngIcon.rel = 'icon';
+        pngIcon.type = 'image/png';
+        pngIcon.href = '/elixir/brand/icon-192.png?v=2';
+        head.appendChild(pngIcon);
+        var appleIcon = document.createElement('link');
+        appleIcon.rel = 'apple-touch-icon';
+        appleIcon.href = '/elixir/brand/icon-192.png?v=2';
+        head.appendChild(appleIcon);
+      }
+    }
+  } catch (e) {}
+
   var RELEASE_BASE = 'https://github.com/ieenterprises/ieWorkspace/releases/latest/download';
 
   var DOWNLOADS = [
