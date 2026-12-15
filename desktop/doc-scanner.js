@@ -71,7 +71,21 @@
       '.ie-ocr-sheet .ie-ocr-page{max-width:794px;margin:0 auto 18px;background:#ffffff;box-shadow:0 4px 18px rgba(15,23,42,.12);border-radius:4px;overflow:hidden;}' +
       '.ie-ocr-split{flex:1;display:flex;min-height:0;overflow:hidden;}' +
       '.ie-ocr-orig-pane{width:46%;min-width:260px;overflow-y:auto;padding:16px;background:#f1f5f9;border-right:1px solid #cbd5e1;display:flex;flex-direction:column;gap:14px;align-items:center;}' +
-      '.ie-ocr-orig-pane img{width:100%;max-width:720px;border-radius:4px;box-shadow:0 4px 16px rgba(15,23,42,.14);background:#fff;display:block;}' +
+      '.ie-ocr-page-card{position:relative;width:100%;max-width:720px;border-radius:8px;overflow:hidden;border:2px solid #cbd5e1;background:#fff;box-shadow:0 4px 16px rgba(15,23,42,.12);transition:border-color .25s,box-shadow .25s;}' +
+      '.ie-ocr-page-card.scanning{border-color:#0082c9;box-shadow:0 0 0 4px rgba(0,130,201,.20),0 10px 28px rgba(0,130,201,.18);}' +
+      '.ie-ocr-page-card.done{border-color:#10b981;}' +
+      '.ie-ocr-page-card img{width:100%;display:block;background:#fff;}' +
+      '.ie-ocr-page-badge{position:absolute;top:10px;right:10px;z-index:6;padding:4px 10px;border-radius:999px;font:700 11px/1 system-ui,sans-serif;letter-spacing:.02em;background:rgba(15,23,42,.72);color:#fff;backdrop-filter:blur(4px);box-shadow:0 2px 8px rgba(0,0,0,.18);}' +
+      '.ie-ocr-page-card.scanning .ie-ocr-page-badge{background:#0082c9;}' +
+      '.ie-ocr-page-card.done .ie-ocr-page-badge{background:#059669;}' +
+      '.ie-ocr-scan-veil{position:absolute;left:0;right:0;top:0;height:0%;z-index:3;pointer-events:none;background:linear-gradient(180deg,rgba(14,165,233,.13) 0%,rgba(56,189,248,.24) 78%,rgba(0,130,201,.38) 100%);transition:height .35s linear,opacity .6s ease;}' +
+      '.ie-ocr-scan-cloud{position:absolute;left:-8%;right:-8%;top:0%;height:56px;z-index:4;pointer-events:none;transform:translateY(-50%);opacity:0;background:radial-gradient(ellipse at center,rgba(56,189,248,.62) 0%,rgba(0,130,201,.34) 48%,rgba(0,130,201,0) 80%);border-bottom:2px solid rgba(0,130,201,.9);box-shadow:0 4px 22px rgba(56,189,248,.6);transition:top .35s linear,opacity .25s ease;}' +
+      '.ie-ocr-page-card.scanning .ie-ocr-scan-cloud{opacity:1;}' +
+      '.ie-ocr-page-card.done .ie-ocr-scan-cloud{opacity:0;}' +
+      '.ie-ocr-page-card.done .ie-ocr-scan-veil{background:rgba(16,185,129,.12);opacity:0;}' +
+      '.ie-ocr-skeleton{max-width:794px;margin:0 auto 18px;padding:28px 34px;background:#fff;border-radius:6px;border:1.5px dashed #93c5fd;box-shadow:0 4px 14px rgba(15,23,42,.08);color:#0369a1;font:600 13.5px/1.5 system-ui,sans-serif;display:flex;align-items:center;gap:10px;}' +
+      '@keyframes ieOcrPulse{0%,100%{opacity:.45;}50%{opacity:1;}}' +
+      '.ie-ocr-dot{width:10px;height:10px;border-radius:50%;background:#0082c9;animation:ieOcrPulse 1s infinite ease-in-out;flex-shrink:0;}' +
       '.ie-ocr-page-sep{margin:16px 0;border:none;border-top:1.5px dashed #cbd5e1;}';
     document.head.appendChild(s);
   }
@@ -1871,16 +1885,33 @@
     var ocrLastPages = [];
     var ocrSplitView = true;
 
-    function showOcrPreviewView(baseName, fmt) {
+    function createPageCardEl(pg, totalPages, state) {
+      var card = document.createElement('div');
+      card.className = 'ie-ocr-page-card' + (state ? (' ' + state) : '');
+      card.setAttribute('data-page', String(pg.pageNum));
+      card.innerHTML =
+        '<img src="' + pg.dataUrl + '" alt="Original page ' + pg.pageNum + '" />' +
+        '<div class="ie-ocr-scan-veil"></div>' +
+        '<div class="ie-ocr-scan-cloud"></div>' +
+        '<span class="ie-ocr-page-badge">' + (state === 'done' ? ('&#10003; Page ' + pg.pageNum + '/' + totalPages + ' Covered') : ('Page ' + pg.pageNum + '/' + totalPages)) + '</span>';
+      return card;
+    }
+
+    function showOcrPreviewView(baseName, fmt, liveRunner) {
+      var isLive = typeof liveRunner === 'function';
+      if (isLive) ocrSplitView = true;
       stageEl.innerHTML =
-        '<div style="width:100%;max-width:1240px;height:calc(100dvh - 104px);background:#fff;color:#0f172a;border:1px solid #e2e8f0;border-radius:16px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 16px 40px rgba(15,23,42,.12);">' +
+        '<div style="width:100%;max-width:1260px;height:calc(100dvh - 104px);background:#fff;color:#0f172a;border:1px solid #e2e8f0;border-radius:16px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 16px 40px rgba(15,23,42,.12);">' +
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid #e2e8f0;background:#f8fafc;flex-wrap:wrap;">' +
             '<div>' +
               '<strong style="font-size:15px;">Editable Design Replica Preview</strong>' +
-              '<span style="font-size:12.5px;color:#64748b;margin-left:8px;">' + ocrLastPageCount + ' ' + (ocrLastPageCount === 1 ? 'page' : 'pages') + ' · Click any text on the right to edit</span>' +
+              '<span id="ie-ocr-sub-info" style="font-size:12.5px;color:#64748b;margin-left:8px;">' +
+                (isLive ? 'Starting live AI scan…' : (ocrLastPageCount + ' ' + (ocrLastPageCount === 1 ? 'page' : 'pages') + ' · Click any text on the right to edit')) +
+              '</span>' +
             '</div>' +
             '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
               '<button type="button" class="ie-sc-btn" id="ie-ocr-back">&larr; Back</button>' +
+              '<button type="button" class="ie-sc-btn" id="ie-ocr-stop" style="' + (isLive ? 'color:#b91c1c;border-color:#fecaca;background:#fff;' : 'display:none;') + '">Stop</button>' +
               '<button type="button" class="ie-sc-btn" id="ie-ocr-toggle-split">' + (ocrSplitView ? 'Hide Original' : 'Compare Original') + '</button>' +
               '<select id="ie-ocr-prev-fmt" style="height:36px;padding:0 10px;border:1px solid #cbd5e1;border-radius:8px;font:600 13px/1 system-ui,sans-serif;background:#fff;color:#0f172a;">' +
                 '<option value="docx"' + (fmt === 'docx' ? ' selected' : '') + '>.DOCX (Word)</option>' +
@@ -1888,13 +1919,14 @@
                 '<option value="odt"' + (fmt === 'odt' ? ' selected' : '') + '>.ODT</option>' +
                 '<option value="rtf"' + (fmt === 'rtf' ? ' selected' : '') + '>.RTF</option>' +
               '</select>' +
-              '<button type="button" class="ie-sc-btn" id="ie-ocr-print" title="Print document">&#128424; Print</button>' +
-              '<button type="button" class="ie-sc-btn primary" id="ie-ocr-save-now">Save &amp; Open Editable</button>' +
+              '<button type="button" class="ie-sc-btn" id="ie-ocr-print" title="Print document"' + (isLive ? ' disabled' : '') + '>&#128424; Print</button>' +
+              '<button type="button" class="ie-sc-btn primary" id="ie-ocr-save-now"' + (isLive ? ' disabled' : '') + '>Save &amp; Open Editable</button>' +
             '</div>' +
           '</div>' +
+          '<div class="ie-ocr-prog-wrap" id="ie-ocr-live-prog" style="margin:0;border-radius:0;height:5px;display:' + (isLive ? 'block' : 'none') + ';"><div class="ie-ocr-prog-bar" id="ie-ocr-live-bar"></div></div>' +
           '<div class="ie-sc-status" id="ie-ocr-prev-st" style="padding:6px 16px 0;margin:0;"></div>' +
           '<div class="ie-ocr-split">' +
-            '<div class="ie-ocr-orig-pane" id="ie-ocr-orig-pane" style="' + (ocrSplitView && ocrLastPages.length ? '' : 'display:none;') + '"></div>' +
+            '<div class="ie-ocr-orig-pane" id="ie-ocr-orig-pane" style="' + (ocrSplitView ? '' : 'display:none;') + '"></div>' +
             '<div class="ie-ocr-sheet" id="ie-ocr-sheet" contenteditable="true" spellcheck="true"></div>' +
           '</div>' +
         '</div>';
@@ -1902,30 +1934,47 @@
       var origPane = stageEl.querySelector('#ie-ocr-orig-pane');
       var sheetEl = stageEl.querySelector('#ie-ocr-sheet');
       var splitBtn = stageEl.querySelector('#ie-ocr-toggle-split');
+      var stopBtn = stageEl.querySelector('#ie-ocr-stop');
+      var printBtn = stageEl.querySelector('#ie-ocr-print');
+      var saveBtn = stageEl.querySelector('#ie-ocr-save-now');
+      var subInfo = stageEl.querySelector('#ie-ocr-sub-info');
+      var prevSt = stageEl.querySelector('#ie-ocr-prev-st');
+      var liveProgWrap = stageEl.querySelector('#ie-ocr-live-prog');
+      var liveProgBar = stageEl.querySelector('#ie-ocr-live-bar');
+      var cancelled = false;
 
-      if (ocrLastPages.length) {
-        origPane.innerHTML = '<div style="font-size:11.5px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.04em;align-self:flex-start;">Original Document</div>';
-        ocrLastPages.forEach(function (pg) {
-          var im = document.createElement('img');
-          im.src = pg.dataUrl;
-          im.alt = 'Original page ' + pg.pageNum;
-          origPane.appendChild(im);
-        });
+      origPane.innerHTML = '<div style="font-size:11.5px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.04em;align-self:flex-start;">Original Document (Live AI Scan)</div>';
+
+      if (!isLive) {
+        if (ocrLastPages.length) {
+          ocrLastPages.forEach(function (pg) {
+            origPane.appendChild(createPageCardEl(pg, ocrLastPages.length, 'done'));
+          });
+        } else {
+          origPane.style.display = 'none';
+        }
+        sheetEl.innerHTML = ocrLastHtml || '<div class="ie-ocr-page" style="padding:28px;"><p>No text was detected.</p></div>';
       }
-      sheetEl.innerHTML = ocrLastHtml || '<div class="ie-ocr-page" style="padding:28px;"><p>No text was detected.</p></div>';
+
+      stopBtn.addEventListener('click', function () {
+        cancelled = true;
+        stopBtn.disabled = true;
+        prevSt.textContent = 'Stopping after current page…';
+      });
 
       splitBtn.addEventListener('click', function () {
         ocrSplitView = !ocrSplitView;
-        origPane.style.display = (ocrSplitView && ocrLastPages.length) ? 'flex' : 'none';
+        origPane.style.display = ocrSplitView ? 'flex' : 'none';
         splitBtn.textContent = ocrSplitView ? 'Hide Original' : 'Compare Original';
       });
 
       stageEl.querySelector('#ie-ocr-back').addEventListener('click', function () {
+        cancelled = true;
         ocrLastHtml = sheetEl.innerHTML;
         showOcrView();
       });
 
-      stageEl.querySelector('#ie-ocr-print').addEventListener('click', function () {
+      printBtn.addEventListener('click', function () {
         var printHtml = wrapEditableHtmlDoc(sheetEl.innerHTML, baseName);
         var iframe = document.createElement('iframe');
         iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
@@ -1944,23 +1993,36 @@
         }, 350);
       });
 
-      stageEl.querySelector('#ie-ocr-save-now').addEventListener('click', async function () {
-        var btn = stageEl.querySelector('#ie-ocr-save-now');
-        var st = stageEl.querySelector('#ie-ocr-prev-st');
+      saveBtn.addEventListener('click', async function () {
         var chosenFmt = stageEl.querySelector('#ie-ocr-prev-fmt').value || 'docx';
-        btn.disabled = true;
+        saveBtn.disabled = true;
         try {
-          st.textContent = 'Locking exact layout, colors, tables & logos for .' + chosenFmt.toUpperCase() + '…';
+          prevSt.textContent = 'Locking exact layout, colors, tables & logos for .' + chosenFmt.toUpperCase() + '…';
           ocrLastHtml = sheetEl.innerHTML;
           var officeHtml = await normalizeHtmlForOfficeExport(sheetEl);
           var fullHtml = wrapEditableHtmlDoc(officeHtml, baseName);
           var htmlBlob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
-          await uploadAndOpen(htmlBlob, baseName + '.html', chosenFmt, st, closeAll);
+          await uploadAndOpen(htmlBlob, baseName + '.html', chosenFmt, prevSt, closeAll);
         } catch (err) {
-          st.textContent = 'Save failed: ' + (err && err.message ? err.message : String(err));
-          btn.disabled = false;
+          prevSt.textContent = 'Save failed: ' + (err && err.message ? err.message : String(err));
+          saveBtn.disabled = false;
         }
       });
+
+      if (isLive) {
+        liveRunner({
+          origPane: origPane,
+          sheetEl: sheetEl,
+          subInfo: subInfo,
+          statusEl: prevSt,
+          progWrap: liveProgWrap,
+          progBar: liveProgBar,
+          stopBtn: stopBtn,
+          printBtn: printBtn,
+          saveBtn: saveBtn,
+          isCancelled: function () { return cancelled || !document.body.contains(stageEl); }
+        });
+      }
     }
 
     function showOcrView() {
@@ -2081,35 +2143,148 @@
             bytes = new Uint8Array(await resp.arrayBuffer());
           }
 
-          var pages = await renderSourceToPageImages(bytes, ocrSource.name, ocrSource.ext, function (msg) { stEl.textContent = msg; });
-          if (!pages.length) throw new Error('No pages found in file.');
+          // Open the live split-view immediately and stream page-by-page with glowing AI Highlight Cloud!
+          var srcSnapshot = { name: ocrSource.name, ext: ocrSource.ext };
+          showOcrPreviewView(baseName, fmt, async function (ui) {
+            var renderedPages = [];
+            var completedHtml = [];
+            try {
+              var pdfDoc = null;
+              var totalPages = 1;
+              if (srcSnapshot.ext === 'pdf') {
+                ui.statusEl.textContent = 'Loading PDF renderer…';
+                var pdfjs = await ensurePdfJs();
+                ui.statusEl.textContent = 'Opening ' + srcSnapshot.name + '…';
+                pdfDoc = await pdfjs.getDocument({ data: bytes }).promise;
+                totalPages = pdfDoc.numPages;
+              }
+              if (totalPages < 1) throw new Error('No pages found in file.');
+              ui.subInfo.textContent = 'Scanning 0 / ' + totalPages + ' ' + (totalPages === 1 ? 'page' : 'pages') + '…';
 
-          var htmlParts = [];
-          for (var i = 0; i < pages.length; i++) {
-            var basePct = 15 + Math.round((i / pages.length) * 80);
-            progBar.style.width = basePct + '%';
-            if (engine === 'ai') {
-              stEl.textContent = 'AI Vision reading page ' + (i + 1) + ' of ' + pages.length + ' (' + curAiCfg.model + ')…';
-              var frag = await ocrPageWithAiVision(pages[i], curAiCfg);
-              htmlParts.push(frag);
-            } else {
-              stEl.textContent = 'Built-in OCR reading page ' + (i + 1) + ' of ' + pages.length + '…';
-              var tFrag = await ocrPageWithTesseract(pages[i], function (p) {
-                var subPct = basePct + Math.round((p * 80) / pages.length);
-                progBar.style.width = Math.min(98, subPct) + '%';
-                stEl.textContent = 'Built-in OCR reading page ' + (i + 1) + ' of ' + pages.length + ' (' + Math.round(p * 100) + '%)…';
-              });
-              htmlParts.push(tFrag);
+              for (var p = 1; p <= totalPages; p++) {
+                if (ui.isCancelled()) break;
+
+                // 1. Render Page p immediately so even a 100-page PDF starts scanning within 1 second!
+                ui.statusEl.textContent = 'Rendering page ' + p + ' of ' + totalPages + '…';
+                var pgObj;
+                if (pdfDoc) {
+                  var pdfPage = await pdfDoc.getPage(p);
+                  var vp0 = pdfPage.getViewport({ scale: 1 });
+                  var sc = Math.min(2.0, 1700 / Math.max(vp0.width, vp0.height));
+                  if (sc < 1.2) sc = 1.2;
+                  var vp = pdfPage.getViewport({ scale: sc });
+                  var cv = document.createElement('canvas');
+                  cv.width = Math.round(vp.width);
+                  cv.height = Math.round(vp.height);
+                  var cctx = cv.getContext('2d');
+                  cctx.fillStyle = '#ffffff';
+                  cctx.fillRect(0, 0, cv.width, cv.height);
+                  await pdfPage.render({ canvasContext: cctx, viewport: vp }).promise;
+                  pgObj = { pageNum: p, dataUrl: cv.toDataURL('image/jpeg', 0.90), width: cv.width, height: cv.height };
+                } else {
+                  var jpg = await fileToJpegPage(new File([new Blob([bytes])], srcSnapshot.name));
+                  pgObj = { pageNum: 1, dataUrl: jpg.dataUrl, width: jpg.width, height: jpg.height };
+                }
+                renderedPages.push(pgObj);
+
+                // 2. Mount page card on Left Pane with glowing Highlight Cloud + scroll smoothly to it!
+                var cardEl = createPageCardEl(pgObj, totalPages, 'scanning');
+                var veilEl = cardEl.querySelector('.ie-ocr-scan-veil');
+                var cloudEl = cardEl.querySelector('.ie-ocr-scan-cloud');
+                var badgeEl = cardEl.querySelector('.ie-ocr-page-badge');
+                ui.origPane.appendChild(cardEl);
+                try { cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+
+                // Mount live reading placeholder on Right Pane
+                var skelEl = document.createElement('div');
+                skelEl.className = 'ie-ocr-skeleton';
+                skelEl.innerHTML = '<span class="ie-ocr-dot"></span><span>AI is reading Page ' + p + ' of ' + totalPages + ' — watch the highlight cloud cover every section on the left…</span>';
+                ui.sheetEl.appendChild(skelEl);
+                try { skelEl.scrollIntoView({ behavior: 'smooth', block: 'end' }); } catch (e) {}
+
+                function setCloudPct(pct) {
+                  var clamped = Math.max(2, Math.min(100, pct));
+                  veilEl.style.height = clamped + '%';
+                  cloudEl.style.top = clamped + '%';
+                  badgeEl.textContent = 'AI Reading Page ' + p + '/' + totalPages + ' (' + Math.round(clamped) + '%)';
+                  var overall = Math.round((((p - 1) + (clamped / 100)) / totalPages) * 100);
+                  ui.progBar.style.width = Math.min(99, Math.max(3, overall)) + '%';
+                }
+
+                // 3. Sweep the Highlight Cloud down the page while AI / OCR reads every line
+                var sweepTimer = null;
+                var sweepPct = 6;
+                setCloudPct(sweepPct);
+
+                var pageFrag;
+                if (engine === 'ai') {
+                  ui.statusEl.textContent = 'AI Vision reading page ' + p + ' of ' + totalPages + ' (' + curAiCfg.model + ')…';
+                  sweepTimer = setInterval(function () {
+                    // Smoothly sweep highlight cloud across the page from top to bottom while waiting for AI Vision
+                    var step = sweepPct < 55 ? 5.5 : (sweepPct < 82 ? 2.6 : 0.8);
+                    sweepPct = Math.min(93, sweepPct + step);
+                    setCloudPct(sweepPct);
+                  }, 320);
+                  try {
+                    pageFrag = await ocrPageWithAiVision(pgObj, curAiCfg);
+                  } finally {
+                    clearInterval(sweepTimer);
+                  }
+                } else {
+                  ui.statusEl.textContent = 'Built-in OCR reading page ' + p + ' of ' + totalPages + '…';
+                  pageFrag = await ocrPageWithTesseract(pgObj, function (prog) {
+                    setCloudPct(Math.max(8, prog * 96));
+                  });
+                }
+
+                // 4. Complete sweep to 100% -> mark page Covered (emerald check) -> insert editable replica!
+                setCloudPct(100);
+                await new Promise(function (r) { setTimeout(r, 260); });
+                cardEl.classList.remove('scanning');
+                cardEl.classList.add('done');
+                badgeEl.innerHTML = '&#10003; Page ' + p + '/' + totalPages + ' Covered';
+
+                var wrappedFrag = /class=["'][^"']*ie-ocr-page/i.test(pageFrag)
+                  ? pageFrag
+                  : ('<div class="ie-ocr-page" style="background:#ffffff;padding:28px 34px;font-family:Carlito,Liberation Sans,sans-serif;color:#111827;">' + pageFrag + '</div>');
+                completedHtml.push(wrappedFrag);
+
+                var fragHolder = document.createElement('div');
+                fragHolder.innerHTML = wrappedFrag;
+                var insertedNode = fragHolder.firstElementChild || fragHolder;
+                if (p > 1) {
+                  var sep = document.createElement('hr');
+                  sep.className = 'ie-ocr-page-sep';
+                  skelEl.parentNode.insertBefore(sep, skelEl);
+                }
+                skelEl.parentNode.replaceChild(insertedNode, skelEl);
+                ui.subInfo.textContent = 'Covered ' + p + ' / ' + totalPages + ' ' + (totalPages === 1 ? 'page' : 'pages');
+              }
+
+              ocrLastPages = renderedPages;
+              ocrLastPageCount = completedHtml.length;
+              ocrLastHtml = ui.sheetEl.innerHTML;
+              ui.progBar.style.width = '100%';
+              ui.stopBtn.style.display = 'none';
+              if (completedHtml.length > 0) {
+                ui.printBtn.disabled = false;
+                ui.saveBtn.disabled = false;
+                ui.subInfo.textContent = '✓ All ' + completedHtml.length + (completedHtml.length === 1 ? ' page' : ' pages') + ' covered · Click any text on the right to edit';
+                ui.statusEl.textContent = ui.isCancelled()
+                  ? ('Stopped early — ' + completedHtml.length + ' of ' + totalPages + ' pages ready to edit & save.')
+                  : ('Completed! Every page (' + completedHtml.length + '/' + totalPages + ') has been read and rebuilt.');
+              } else {
+                ui.statusEl.textContent = 'Scan stopped before any page finished.';
+              }
+            } catch (err) {
+              ui.stopBtn.style.display = 'none';
+              if (completedHtml.length > 0) {
+                ui.printBtn.disabled = false;
+                ui.saveBtn.disabled = false;
+              }
+              ui.statusEl.textContent = 'OCR error: ' + (err && err.message ? err.message : String(err));
             }
-          }
-
-          progBar.style.width = '100%';
-          ocrLastPages = pages;
-          ocrLastPageCount = pages.length;
-          ocrLastHtml = htmlParts.map(function (h) {
-            return /class=["'][^"']*ie-ocr-page/i.test(h) ? h : ('<div class="ie-ocr-page" style="background:#ffffff;padding:28px 34px;font-family:Calibri,Arial,sans-serif;color:#111827;">' + h + '</div>');
-          }).join('\n<hr class="ie-ocr-page-sep" />\n');
-          showOcrPreviewView(baseName, fmt);
+          });
         } catch (err) {
           stEl.textContent = 'OCR failed: ' + (err && err.message ? err.message : String(err));
           runBtn.disabled = false;
