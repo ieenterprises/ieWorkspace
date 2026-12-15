@@ -1807,6 +1807,7 @@
                 '<option value="odt"' + (fmt === 'odt' ? ' selected' : '') + '>.ODT</option>' +
                 '<option value="rtf"' + (fmt === 'rtf' ? ' selected' : '') + '>.RTF</option>' +
               '</select>' +
+              '<button type="button" class="ie-sc-btn" id="ie-ocr-print" title="Print document">&#128424; Print</button>' +
               '<button type="button" class="ie-sc-btn primary" id="ie-ocr-save-now">Save &amp; Open Editable</button>' +
             '</div>' +
           '</div>' +
@@ -1841,6 +1842,25 @@
       stageEl.querySelector('#ie-ocr-back').addEventListener('click', function () {
         ocrLastHtml = sheetEl.innerHTML;
         showOcrView();
+      });
+
+      stageEl.querySelector('#ie-ocr-print').addEventListener('click', function () {
+        var printHtml = wrapEditableHtmlDoc(sheetEl.innerHTML, baseName);
+        var iframe = document.createElement('iframe');
+        iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+        document.body.appendChild(iframe);
+        var pDoc = iframe.contentDocument || (iframe.contentWindow && iframe.contentWindow.document);
+        if (!pDoc) { iframe.remove(); return; }
+        pDoc.open();
+        pDoc.write(printHtml);
+        pDoc.close();
+        setTimeout(function () {
+          try {
+            iframe.contentWindow.focus();
+            iframe.contentWindow.print();
+          } catch (e) {}
+          setTimeout(function () { try { iframe.remove(); } catch (e) {} }, 1500);
+        }, 350);
       });
 
       stageEl.querySelector('#ie-ocr-save-now').addEventListener('click', async function () {

@@ -2,13 +2,26 @@
 (function () {
   'use strict';
 
-  // Ensure every non-editor page uses the round ieWorkspace Business Logo PNG favicon (never the flask)
+  // Ensure Home/non-editor pages use the round Business Logo, and /editor pages use the badged Document+Logo favicon (word/cell/slide/pdf)
   try {
-    if (!/^\/(?:example\/)?editor\b/.test(window.location.pathname)) {
-      var head = document.head || document.getElementsByTagName('head')[0];
-      if (head) {
-        var oldIcons = head.querySelectorAll('link[rel~="icon"], link[rel="shortcut icon"]');
-        for (var oi = 0; oi < oldIcons.length; oi++) oldIcons[oi].remove();
+    var head = document.head || document.getElementsByTagName('head')[0];
+    if (head) {
+      var isEditor = /^\/(?:example\/)?editor\b/.test(window.location.pathname);
+      var oldIcons = head.querySelectorAll('link[rel~="icon"], link[rel="shortcut icon"]');
+      for (var oi = 0; oi < oldIcons.length; oi++) oldIcons[oi].remove();
+      if (isEditor) {
+        var qs = new URLSearchParams(window.location.search || '');
+        var fn = (qs.get('fileName') || qs.get('fileExt') || document.title || '').toLowerCase();
+        var docKind = 'word';
+        if (/\.(xlsx|xls|ods|csv)\b/.test(fn)) docKind = 'cell';
+        else if (/\.(pptx|ppt|odp)\b/.test(fn)) docKind = 'slide';
+        else if (/\.pdf\b/.test(fn)) docKind = 'pdf';
+        var edIcon = document.createElement('link');
+        edIcon.rel = 'icon';
+        edIcon.type = 'image/x-icon';
+        edIcon.href = '/images/' + docKind + '.ico?v=2';
+        head.appendChild(edIcon);
+      } else {
         var pngIcon = document.createElement('link');
         pngIcon.rel = 'icon';
         pngIcon.type = 'image/png';
