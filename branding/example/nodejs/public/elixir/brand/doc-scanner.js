@@ -519,12 +519,295 @@
   function wrapEditableHtmlDoc(innerHtml, title) {
     return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + escapeHtmlText(title || 'Editable Document') + '</title>' +
       '<style>' +
+        '@page{size:A4;margin:10mm 12mm;}' +
         '*{box-sizing:border-box;}' +
-        'body{font-family:Calibri,"Segoe UI",Arial,sans-serif;font-size:11pt;line-height:1.45;color:#111827;margin:0;padding:0;background:#ffffff;}' +
+        'body{font-family:Calibri,"Segoe UI",Arial,sans-serif;font-size:10pt;line-height:1.38;color:#111827;margin:0;padding:0;background:#ffffff;}' +
         'img{max-width:100%;height:auto;}' +
         'table{border-collapse:collapse;}' +
+        '.ie-ocr-page{width:100%;background:#ffffff;}' +
         '.ie-ocr-page-sep{page-break-after:always;border:none;height:0;margin:0;}' +
       '</style></head><body>' + innerHtml + '</body></html>';
+  }
+
+  function rgbToHexColor(val) {
+    if (!val || val === 'transparent' || val === 'rgba(0, 0, 0, 0)') return '';
+    var m = String(val).match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+    if (!m) return /^#[0-9a-f]{3,6}$/i.test(val.trim()) ? val.trim() : '';
+    if (m[4] !== undefined && parseFloat(m[4]) < 0.05) return '';
+    function hex(n) { var s = Math.max(0, Math.min(255, parseInt(n, 10) || 0)).toString(16); return s.length === 1 ? '0' + s : s; }
+    return '#' + hex(m[1]) + hex(m[2]) + hex(m[3]);
+  }
+
+  function pxToPtStr(pxStr, scale) {
+    var n = parseFloat(pxStr);
+    if (isNaN(n) || n <= 0) return '';
+    return (Math.round(n * (scale || 1) * 0.75 * 10) / 10) + 'pt';
+  }
+
+  function rasterizeSvgElement(svgEl, scale) {
+    return new Promise(function (resolve) {
+      try {
+        var rect = svgEl.getBoundingClientRect();
+        var w = Math.max(8, Math.round((rect.width || parseFloat(svgEl.getAttribute('width')) || 16) * (scale || 1)));
+        var h = Math.max(8, Math.round((rect.height || parseFloat(svgEl.getAttribute('height')) || 16) * (scale || 1)));
+        var cloneSvg = svgEl.cloneNode(true);
+        if (!cloneSvg.getAttribute('xmlns')) cloneSvg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        cloneSvg.setAttribute('width', String(w));
+        cloneSvg.setAttribute('height', String(h));
+        var xml = new XMLSerializer().serializeToString(cloneSvg);
+        var svgUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
+        var im = new Image();
+        im.onload = function () {
+          try {
+            var cv = document.createElement('canvas');
+            cv.width = w * 2; cv.height = h * 2;
+            var ctx = cv.getContext('2d');
+            ctx.scale(2, 2);
+            ctx.drawImage(im, 0, 0, w, h);
+            resolve({ dataUrl: cv.toDataURL('image/png'), width: w, height: h });
+          } catch (e) { resolve(null); }
+        };
+        im.onerror = function () { resolve(null); };
+        im.src = svgUrl;
+      } catch (e) { resolve(null); }
+    });
+  }
+
+  // Lift-and-Place Office Normalizer:
+  // Reads exact rendered styles, colors, column widths, images, SVGs, flex rows, and shaded boxes
+  // from the live preview DOM and outputs 100% Word/ONLYOFFICE-native HTML (<table>, bgcolor, align, valign, explicit img dims, pt fonts).
+  async function normalizeHtmlForOfficeExport(liveSheetEl) {
+    var pageEls = liveSheetEl.querySelectorAll('.ie-ocr-page');
+    var roots = pageEls.length ? Array.prototype.slice.call(pageEls) : [liveSheetEl];
+    var outPages = [];
+
+    for (var pi = 0; pi < roots.length; pi++) {
+      var liveRoot = roots[pi];
+      var liveRect = liveRoot.getBoundingClientRect();
+      // Target printable A4 content width (~690px at 96dpi)
+      var targetW = 690;
+      var scale = (liveRect.width > 180) ? Math.min(1.15, Math.max(0.85, targetW / liveRect.width)) : 1;
+
+      var cloneRoot = liveRoot.cloneNode(true);
+      // Pairwise map live elements -> cloned elements
+      var liveAll = [liveRoot].concat(Array.prototype.slice.call(liveRoot.querySelectorAll('*')));
+      var cloneAll = [cloneRoot].concat(Array.prototype.slice.call(cloneRoot.querySelectorAll('*')));
+
+      // 1. Pre-rasterize any inline <svg> so icons/shapes never disappear in Word (.docx)
+      var svgJobs = [];
+      for (var si = 0; si < liveAll.length && si < cloneAll.length; si++) {
+        if (liveAll[si].tagName && liveAll[si].tagName.toLowerCase() === 'svg') {
+          (function (lSvg, cSvg) {
+            svgJobs.push(rasterizeSvgElement(lSvg, scale).then(function (res) {
+              if (res && cSvg.parentNode) {
+                var imgEl = document.createElement('img');
+                imgEl.src = res.dataUrl;
+                imgEl.setAttribute('width', String(res.width));
+                imgEl.setAttribute('height', String(res.height));
+                imgEl.style.cssText = 'display:inline-block;vertical-align:middle;width:' + res.width + 'px;height:' + res.height + 'px;';
+                cSvg.parentNode.replaceChild(imgEl, cSvg);
+              }
+            }));
+          })(liveAll[si], cloneAll[si]);
+        }
+      }
+      if (svgJobs.length) await Promise.all(svgJobs);
+
+      // 2. Bake exact computed styles & Word-native attributes (walk bottom-up so replacements don't break child indices)
+      for (var i = liveAll.length - 1; i >= 1; i--) {
+        var lEl = liveAll[i];
+        var cEl = cloneAll[i];
+        if (!lEl || !cEl || !cEl.parentNode) continue;
+        var tag = (lEl.tagName || '').toLowerCase();
+        if (tag === 'svg' || tag === 'style' || tag === 'script') continue;
+
+        var cs = window.getComputedStyle(lEl);
+        var rect = lEl.getBoundingClientRect();
+        var bgHex = rgbToHexColor(cs.backgroundColor);
+        var fgHex = rgbToHexColor(cs.color);
+
+        if (tag === 'img') {
+          var iw = Math.max(8, Math.round((rect.width || lEl.naturalWidth || 80) * scale));
+          var ih = Math.max(8, Math.round((rect.height || lEl.naturalHeight || 40) * scale));
+          if (iw > targetW) { ih = Math.round(ih * (targetW / iw)); iw = targetW; }
+          cEl.setAttribute('width', String(iw));
+          cEl.setAttribute('height', String(ih));
+          cEl.style.width = iw + 'px';
+          cEl.style.height = ih + 'px';
+          cEl.style.maxWidth = '100%';
+          continue;
+        }
+
+        if (tag === 'table') {
+          cEl.setAttribute('cellspacing', '0');
+          if (!cEl.getAttribute('width')) {
+            var pRect = lEl.parentElement ? lEl.parentElement.getBoundingClientRect() : liveRect;
+            var pct = (pRect.width > 0) ? Math.min(100, Math.round((rect.width / pRect.width) * 100)) : 100;
+            cEl.setAttribute('width', (pct >= 92 ? '100%' : (pct + '%')));
+          }
+          cEl.style.borderCollapse = 'collapse';
+          if (bgHex && bgHex !== '#ffffff') {
+            cEl.setAttribute('bgcolor', bgHex);
+            cEl.style.backgroundColor = bgHex;
+          }
+          continue;
+        }
+
+        if (tag === 'td' || tag === 'th') {
+          if (bgHex && bgHex !== '#ffffff') {
+            cEl.setAttribute('bgcolor', bgHex);
+            cEl.style.backgroundColor = bgHex;
+          }
+          var ta = cs.textAlign || 'left';
+          if (ta === 'start') ta = 'left';
+          if (ta === 'end') ta = 'right';
+          if (ta === 'left' || ta === 'center' || ta === 'right' || ta === 'justify') {
+            cEl.setAttribute('align', ta);
+            cEl.style.textAlign = ta;
+          }
+          var va = cs.verticalAlign || 'top';
+          if (va === 'middle' || va === 'bottom' || va === 'top') {
+            cEl.setAttribute('valign', va);
+            cEl.style.verticalAlign = va;
+          } else {
+            cEl.setAttribute('valign', 'top');
+          }
+          var tbl = lEl.closest('table');
+          if (tbl) {
+            var tRect = tbl.getBoundingClientRect();
+            if (tRect.width > 20 && rect.width > 5) {
+              var colPct = Math.max(4, Math.min(100, Math.round((rect.width / tRect.width) * 100)));
+              cEl.setAttribute('width', colPct + '%');
+              cEl.style.width = colPct + '%';
+            }
+          }
+          ['Top', 'Right', 'Bottom', 'Left'].forEach(function (side) {
+            var bw = parseFloat(cs['border' + side + 'Width']);
+            var bs = cs['border' + side + 'Style'];
+            var bc = rgbToHexColor(cs['border' + side + 'Color']) || '#000000';
+            if (bw > 0 && bs && bs !== 'none') {
+              cEl.style['border' + side] = Math.max(1, Math.round(bw)) + 'px ' + bs + ' ' + bc;
+            } else {
+              cEl.style['border' + side] = 'none';
+            }
+          });
+          cEl.style.padding = cs.paddingTop + ' ' + cs.paddingRight + ' ' + cs.paddingBottom + ' ' + cs.paddingLeft;
+          if (fgHex) cEl.style.color = fgHex;
+          var fsTd = pxToPtStr(cs.fontSize, scale);
+          if (fsTd) cEl.style.fontSize = fsTd;
+          if (cs.fontWeight) cEl.style.fontWeight = cs.fontWeight;
+          if (cs.fontFamily) cEl.style.fontFamily = cs.fontFamily;
+          continue;
+        }
+
+        // Convert horizontal display:flex / display:grid rows into Word-safe <table> columns!
+        if ((cs.display === 'flex' || cs.display === 'inline-flex' || cs.display === 'grid') &&
+            cs.flexDirection !== 'column' && lEl.children.length >= 2 && rect.width > 60) {
+          // Verify children are actually laid out horizontally (not wrapped vertically)
+          var firstTop = lEl.children[0].getBoundingClientRect().top;
+          var secondTop = lEl.children[1].getBoundingClientRect().top;
+          if (Math.abs(firstTop - secondTop) < Math.max(40, rect.height * 0.6)) {
+            var flexTbl = document.createElement('table');
+            flexTbl.setAttribute('width', '100%');
+            flexTbl.setAttribute('border', '0');
+            flexTbl.setAttribute('cellpadding', '0');
+            flexTbl.setAttribute('cellspacing', '0');
+            flexTbl.style.cssText = 'border-collapse:collapse;width:100%;margin-top:' + cs.marginTop + ';margin-bottom:' + cs.marginBottom + ';';
+            if (bgHex && bgHex !== '#ffffff') {
+              flexTbl.setAttribute('bgcolor', bgHex);
+              flexTbl.style.backgroundColor = bgHex;
+            }
+            var tr = document.createElement('tr');
+            var cKids = Array.prototype.slice.call(cEl.children);
+            var lKids = Array.prototype.slice.call(lEl.children);
+            for (var k = 0; k < cKids.length; k++) {
+              var td = document.createElement('td');
+              var kRect = lKids[k] ? lKids[k].getBoundingClientRect() : null;
+              var kCs = lKids[k] ? window.getComputedStyle(lKids[k]) : null;
+              var kPct = (kRect && rect.width > 0) ? Math.max(5, Math.round((kRect.width / rect.width) * 100)) : Math.round(100 / cKids.length);
+              td.setAttribute('width', kPct + '%');
+              td.setAttribute('valign', 'top');
+              var kAlign = (kCs && kCs.textAlign && kCs.textAlign !== 'start') ? kCs.textAlign : (k === cKids.length - 1 && cs.justifyContent === 'space-between' ? 'right' : 'left');
+              if (kAlign === 'end') kAlign = 'right';
+              td.setAttribute('align', kAlign);
+              td.style.cssText = 'border:none;vertical-align:top;text-align:' + kAlign + ';padding:' + (bgHex && bgHex !== '#ffffff' ? '6px 8px' : '2px 4px') + ';';
+              if (bgHex && bgHex !== '#ffffff') {
+                td.setAttribute('bgcolor', bgHex);
+                td.style.backgroundColor = bgHex;
+              }
+              td.appendChild(cKids[k]);
+              tr.appendChild(td);
+            }
+            flexTbl.appendChild(tr);
+            cEl.parentNode.replaceChild(flexTbl, cEl);
+            continue;
+          }
+        }
+
+        // Convert shaded or bordered <div> callout/banner boxes into 1-cell Word-safe <table> so Word preserves background & borders!
+        var hasBorder = (parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none') ||
+                        (parseFloat(cs.borderBottomWidth) > 0 && cs.borderBottomStyle !== 'none') ||
+                        (parseFloat(cs.borderLeftWidth) > 0 && cs.borderLeftStyle !== 'none') ||
+                        (parseFloat(cs.borderRightWidth) > 0 && cs.borderRightStyle !== 'none');
+        if (tag === 'div' && ((bgHex && bgHex !== '#ffffff') || hasBorder) && cEl.parentNode && cEl.parentNode.tagName.toLowerCase() !== 'td') {
+          var boxTbl = document.createElement('table');
+          boxTbl.setAttribute('width', '100%');
+          boxTbl.setAttribute('border', '0');
+          boxTbl.setAttribute('cellpadding', '0');
+          boxTbl.setAttribute('cellspacing', '0');
+          boxTbl.style.cssText = 'border-collapse:collapse;width:100%;margin-top:' + cs.marginTop + ';margin-bottom:' + cs.marginBottom + ';';
+          var bTr = document.createElement('tr');
+          var bTd = document.createElement('td');
+          if (bgHex && bgHex !== '#ffffff') {
+            bTd.setAttribute('bgcolor', bgHex);
+            bTd.style.backgroundColor = bgHex;
+          }
+          ['Top', 'Right', 'Bottom', 'Left'].forEach(function (side) {
+            var bw = parseFloat(cs['border' + side + 'Width']);
+            var bs = cs['border' + side + 'Style'];
+            var bc = rgbToHexColor(cs['border' + side + 'Color']) || '#cbd5e1';
+            if (bw > 0 && bs && bs !== 'none') {
+              bTd.style['border' + side] = Math.max(1, Math.round(bw)) + 'px ' + bs + ' ' + bc;
+            }
+          });
+          bTd.style.padding = cs.paddingTop + ' ' + cs.paddingRight + ' ' + cs.paddingBottom + ' ' + cs.paddingLeft;
+          if (fgHex) bTd.style.color = fgHex;
+          if (cs.textAlign && cs.textAlign !== 'start') {
+            var bAlign = cs.textAlign === 'end' ? 'right' : cs.textAlign;
+            bTd.setAttribute('align', bAlign);
+            bTd.style.textAlign = bAlign;
+          }
+          while (cEl.firstChild) bTd.appendChild(cEl.firstChild);
+          bTr.appendChild(bTd);
+          boxTbl.appendChild(bTr);
+          cEl.parentNode.replaceChild(boxTbl, cEl);
+          continue;
+        }
+
+        // Standard typography baking on headings, paragraphs, spans, lists
+        if (fgHex) cEl.style.color = fgHex;
+        if (bgHex && bgHex !== '#ffffff') cEl.style.backgroundColor = bgHex;
+        var fs = pxToPtStr(cs.fontSize, scale);
+        if (fs) cEl.style.fontSize = fs;
+        if (cs.fontWeight && cs.fontWeight !== '400' && cs.fontWeight !== 'normal') cEl.style.fontWeight = cs.fontWeight;
+        if (cs.fontStyle && cs.fontStyle !== 'normal') cEl.style.fontStyle = cs.fontStyle;
+        if (cs.textAlign && cs.textAlign !== 'start') {
+          cEl.style.textAlign = cs.textAlign === 'end' ? 'right' : cs.textAlign;
+        }
+        if (cs.fontFamily) cEl.style.fontFamily = cs.fontFamily;
+      }
+
+      // Clean outer page wrapper (remove preview box-shadow / border-radius / extra outer padding that doubles Word's @page margin)
+      cloneRoot.style.boxShadow = 'none';
+      cloneRoot.style.borderRadius = '0';
+      cloneRoot.style.margin = '0';
+      cloneRoot.style.maxWidth = 'none';
+      cloneRoot.style.width = '100%';
+      cloneRoot.style.padding = '0';
+      outPages.push(cloneRoot.outerHTML);
+    }
+
+    return outPages.join('\n<hr class="ie-ocr-page-sep" />\n');
   }
 
   function stripGraphicBackground(cv, kind) {
@@ -1566,8 +1849,10 @@
         var chosenFmt = stageEl.querySelector('#ie-ocr-prev-fmt').value || 'docx';
         btn.disabled = true;
         try {
+          st.textContent = 'Locking exact layout, colors, tables & logos for .' + chosenFmt.toUpperCase() + '…';
           ocrLastHtml = sheetEl.innerHTML;
-          var fullHtml = wrapEditableHtmlDoc(ocrLastHtml, baseName);
+          var officeHtml = await normalizeHtmlForOfficeExport(sheetEl);
+          var fullHtml = wrapEditableHtmlDoc(officeHtml, baseName);
           var htmlBlob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
           await uploadAndOpen(htmlBlob, baseName + '.html', chosenFmt, st, closeAll);
         } catch (err) {
