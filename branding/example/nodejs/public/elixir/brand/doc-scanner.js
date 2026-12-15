@@ -520,8 +520,8 @@
     return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + escapeHtmlText(title || 'Editable Document') + '</title>' +
       '<style>' +
         '@page{size:A4;margin:10mm 12mm;}' +
-        '*{box-sizing:border-box;}' +
-        'body{font-family:Carlito,"Liberation Sans","DejaVu Sans",sans-serif;font-size:10pt;line-height:1.38;color:#111827;margin:0;padding:0;background:#ffffff;}' +
+        '*{box-sizing:border-box;-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;color-adjust:exact !important;}' +
+        'body{font-family:Carlito,"Liberation Sans","DejaVu Sans",sans-serif;font-size:10pt;line-height:1.38;color:#111827;margin:0;padding:0;background:#ffffff;-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;}' +
         'img{max-width:100%;height:auto;}' +
         'table{border-collapse:collapse;}' +
         '.ie-ocr-page{width:100%;background:#ffffff;}' +
@@ -772,12 +772,13 @@
           }
         }
 
-        // Convert shaded or bordered <div> callout/banner boxes into 1-cell Word-safe <table> so Word preserves background & borders!
+        // Convert shaded or bordered <div> callout/banner boxes (EVEN inside <td>, e.g. "DELIVERY NOTE/WAYBILL" navy banner!)
+        // into a 1-cell Word-safe <table> so Word & ONLYOFFICE x2t ALWAYS preserve the exact background color & borders!
         var hasBorder = (parseFloat(cs.borderTopWidth) > 0.2 && cs.borderTopStyle !== 'none') ||
                         (parseFloat(cs.borderBottomWidth) > 0.2 && cs.borderBottomStyle !== 'none') ||
                         (parseFloat(cs.borderLeftWidth) > 0.2 && cs.borderLeftStyle !== 'none') ||
                         (parseFloat(cs.borderRightWidth) > 0.2 && cs.borderRightStyle !== 'none');
-        if (tag === 'div' && ((bgHex && bgHex !== '#ffffff') || hasBorder) && cEl.parentNode && cEl.parentNode.tagName.toLowerCase() !== 'td') {
+        if (tag === 'div' && ((bgHex && bgHex !== '#ffffff') || hasBorder) && cEl.parentNode) {
           var boxTbl = document.createElement('table');
           boxTbl.setAttribute('width', '100%');
           boxTbl.setAttribute('cellpadding', '0');
@@ -792,11 +793,15 @@
           applyWordSafeBorders(lEl, bTd, cs);
           bTd.style.padding = cs.paddingTop + ' ' + cs.paddingRight + ' ' + cs.paddingBottom + ' ' + cs.paddingLeft;
           if (fgHex) bTd.style.color = fgHex;
+          var fsBox = pxToPtStr(cs.fontSize, scale);
+          if (fsBox) bTd.style.fontSize = fsBox;
+          if (cs.fontWeight && cs.fontWeight !== '400' && cs.fontWeight !== 'normal') bTd.style.fontWeight = cs.fontWeight;
           if (cs.textAlign && cs.textAlign !== 'start') {
             var bAlign = cs.textAlign === 'end' ? 'right' : cs.textAlign;
             bTd.setAttribute('align', bAlign);
             bTd.style.textAlign = bAlign;
           }
+          bTd.style.fontFamily = 'Carlito, Liberation Sans, DejaVu Sans, sans-serif';
           while (cEl.firstChild) bTd.appendChild(cEl.firstChild);
           bTr.appendChild(bTd);
           boxTbl.appendChild(bTr);
@@ -921,6 +926,26 @@
             // Soft anti-aliased halo removal right along the logo boundary
             visited[ni] = 1;
             d[np + 3] = Math.round(((nd - hardThresh) / (softThresh - hardThresh)) * 255);
+          }
+        }
+      }
+
+      // Also clear enclosed paper/scan-background holes inside letters like O, A, B, D, P, R, e
+      // when the sampled page background is neutral light paper (high luminance, low saturation)
+      var logoBgLum = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
+      var logoBgSat = Math.max(bgR, bgG, bgB) - Math.min(bgR, bgG, bgB);
+      if (logoBgLum > 145 && logoBgSat < 32) {
+        for (var hi = 0; hi < total; hi++) {
+          if (visited[hi]) continue;
+          var hp = hi * 4;
+          var hr = d[hp], hg = d[hp + 1], hb = d[hp + 2];
+          var hSat = Math.max(hr, hg, hb) - Math.min(hr, hg, hb);
+          var hDist = colorDist(hr, hg, hb);
+          if (hSat < 26 && hDist <= 36) {
+            d[hp + 3] = 0;
+          } else if (hSat < 32 && hDist < 62) {
+            var hAlpha = Math.round(((hDist - 36) / 26) * 255);
+            d[hp + 3] = Math.min(d[hp + 3], Math.max(0, Math.min(255, hAlpha)));
           }
         }
       }
