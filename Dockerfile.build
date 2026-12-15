@@ -18,6 +18,7 @@ COPY branding/example/nodejs/public/elixir/brand/favicons/word.ico \
      branding/example/nodejs/public/elixir/brand/favicons/cell.ico \
      branding/example/nodejs/public/elixir/brand/favicons/slide.ico \
      branding/example/nodejs/public/elixir/brand/favicons/pdf.ico \
+     branding/example/nodejs/public/elixir/brand/favicons/scan.ico \
      /var/www/elixiroffice/ieworkspace-brand/favicons/
 
 # 2. Editor header, about, embed, and welcome logos (desktop + mobile)

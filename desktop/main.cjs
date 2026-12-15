@@ -885,12 +885,13 @@ async function start() {
    // Allow renderer fetch/XHR calls to HTTPS (ieWorkspace online sign-in & cloud AI providers) and local Ollama/preview servers,
    // while still blocking external page navigations, scripts, frames, and non-localhost HTTP.
    const isApiCall=details.resourceType==='xhr'||details.resourceType==='other';
-   const allow=isApiCall&&(/^https:\/\//i.test(details.url)||/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(details.url));
+   const isScannerCdn=details.resourceType==='script'&&/^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|unpkg\.com)\//i.test(details.url);
+   const allow=isScannerCdn||(isApiCall&&(/^https:\/\//i.test(details.url)||/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(details.url)));
    callback({cancel:!allow});
   });
-  ses.setPermissionCheckHandler(()=>false);
-  ses.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
-  ses.on('will-download',event=>event.preventDefault());
+  ses.setPermissionCheckHandler((_wc,permission)=>permission==='media');
+  ses.setPermissionRequestHandler((_wc,permission,callback)=>callback(permission==='media'));
+  ses.on('will-download',(event,item)=>{if(!item?.getURL?.().startsWith('blob:'))event.preventDefault();});
   tabHost=require('./tabs-host.cjs').createTabHost({
    BrowserWindow,WebContentsView,ipcMain,registry,platform:process.platform,session:ses,root:__dirname,shellURL:resources.ORIGIN+'/tabs.html',
    geometry:{restore:restoreGeometry,changed:rememberGeometry},

@@ -4,11 +4,13 @@
 
   // Ensure Home/non-editor pages use the round Business Logo, and /editor pages use the badged Document+Logo favicon (word/cell/slide/pdf)
   try {
-    var head = document.head || document.getElementsByTagName('head')[0];
-    if (head) {
+    function applyIeFavicon() {
+      if (document.getElementById('ie-scan-overlay')) return; // Scan modal owns favicon (/images/scan.ico) while open
+      var head = document.head || document.getElementsByTagName('head')[0];
+      if (!head) return;
       var isEditor = /^\/(?:example\/)?editor\b/.test(window.location.pathname);
-      var oldIcons = head.querySelectorAll('link[rel~="icon"], link[rel="shortcut icon"]');
-      for (var oi = 0; oi < oldIcons.length; oi++) oldIcons[oi].remove();
+      var desiredHref = '/elixir/brand/icon-192.png?v=3';
+      var desiredType = 'image/png';
       if (isEditor) {
         var qs = new URLSearchParams(window.location.search || '');
         var fn = (qs.get('fileName') || qs.get('fileExt') || document.title || '').toLowerCase();
@@ -16,23 +18,30 @@
         if (/\.(xlsx|xls|ods|csv)\b/.test(fn)) docKind = 'cell';
         else if (/\.(pptx|ppt|odp)\b/.test(fn)) docKind = 'slide';
         else if (/\.pdf\b/.test(fn)) docKind = 'pdf';
-        var edIcon = document.createElement('link');
-        edIcon.rel = 'icon';
-        edIcon.type = 'image/x-icon';
-        edIcon.href = '/images/' + docKind + '.ico?v=2';
-        head.appendChild(edIcon);
-      } else {
-        var pngIcon = document.createElement('link');
-        pngIcon.rel = 'icon';
-        pngIcon.type = 'image/png';
-        pngIcon.href = '/elixir/brand/icon-192.png?v=2';
-        head.appendChild(pngIcon);
+        desiredHref = '/images/' + docKind + '.ico?v=3';
+        desiredType = 'image/x-icon';
+      }
+      var cur = head.querySelector('link[rel="icon"]');
+      if (cur && cur.getAttribute('href') === desiredHref) return;
+      var oldIcons = head.querySelectorAll('link[rel~="icon"], link[rel="shortcut icon"]');
+      for (var oi = 0; oi < oldIcons.length; oi++) oldIcons[oi].remove();
+      var link = document.createElement('link');
+      link.rel = 'icon';
+      link.type = desiredType;
+      link.href = desiredHref;
+      head.appendChild(link);
+      if (!isEditor && !head.querySelector('link[rel="apple-touch-icon"]')) {
         var appleIcon = document.createElement('link');
         appleIcon.rel = 'apple-touch-icon';
-        appleIcon.href = '/elixir/brand/icon-192.png?v=2';
+        appleIcon.href = '/elixir/brand/icon-192.png?v=3';
         head.appendChild(appleIcon);
       }
     }
+    window._ieApplyFavicon = applyIeFavicon;
+    applyIeFavicon();
+    document.addEventListener('DOMContentLoaded', applyIeFavicon);
+    setTimeout(applyIeFavicon, 800);
+    setTimeout(applyIeFavicon, 2500);
   } catch (e) {}
 
   var RELEASE_BASE = 'https://github.com/ieenterprises/ieWorkspace/releases/latest/download';

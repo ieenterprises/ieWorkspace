@@ -402,6 +402,16 @@
   }
 
   async function uploadAndOpen(blob, fileName, targetExt, statusEl, onDone) {
+    // On Electron Desktop (eoapp:), save directly to the user's computer (no remote /upload server)
+    if (window.location.protocol === 'eoapp:') {
+      var dlDesktop = document.createElement('a');
+      dlDesktop.href = URL.createObjectURL(blob);
+      dlDesktop.download = fileName;
+      dlDesktop.click();
+      statusEl.textContent = 'Saved ' + fileName + ' to your computer. Open it from Open in ieWorkspace.';
+      setTimeout(onDone, 1100);
+      return;
+    }
     // If user requested another format (e.g. DOCX/ODT/RTF), convert cleanly via DocumentServer /api/auth/convert before uploading!
     if (targetExt && !fileName.toLowerCase().endsWith('.' + targetExt.toLowerCase())) {
       var fromExt = (fileName.split('.').pop() || 'pdf').toLowerCase();
@@ -1197,7 +1207,33 @@
     var ocrInput = ov.querySelector('#ie-ocr-file');
     var tabBtns = ov.querySelectorAll('.ie-sc-tab');
 
-    function closeAll() { stopStream(); ov.remove(); }
+    var prevTitle = document.title;
+    function setTabFavicon(href, type) {
+      try {
+        var head = document.head || document.getElementsByTagName('head')[0];
+        if (!head) return;
+        var olds = head.querySelectorAll('link[rel~="icon"], link[rel="shortcut icon"]');
+        for (var oi = 0; oi < olds.length; oi++) olds[oi].remove();
+        var l = document.createElement('link');
+        l.rel = 'icon';
+        l.type = type || 'image/x-icon';
+        l.href = href;
+        head.appendChild(l);
+      } catch (e) {}
+    }
+    setTabFavicon('/images/scan.ico?v=3', 'image/x-icon');
+    document.title = 'Scan - ieWorkspace';
+
+    function closeAll() {
+      stopStream();
+      ov.remove();
+      document.title = prevTitle || 'ieWorkspace';
+      if (typeof window._ieApplyFavicon === 'function') {
+        window._ieApplyFavicon();
+      } else {
+        setTabFavicon('/elixir/brand/icon-192.png?v=3', 'image/png');
+      }
+    }
     ov.querySelector('#ie-sc-close').addEventListener('click', closeAll);
 
     function setTab(next) {
@@ -2113,16 +2149,28 @@
     });
 
     var pdfItem = rail.querySelector('[data-type="pdf"], [data-view="pdf"]');
+    var railActions = rail.querySelector('.rail-actions');
     if (pdfItem && pdfItem.parentNode === rail) {
       rail.insertBefore(btn, pdfItem.nextSibling);
+    } else if (railActions && railActions.parentNode === rail) {
+      rail.insertBefore(btn, railActions);
     } else {
       rail.appendChild(btn);
     }
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', mountRailButton);
-  } else {
+  function initRailMount() {
     mountRailButton();
+    // On Desktop (#home re-renders dynamically when switching views/returning from editor), keep Scan mounted in nav.rail
+    var homeRoot = document.getElementById('home');
+    if (homeRoot && typeof MutationObserver === 'function') {
+      new MutationObserver(function () { mountRailButton(); }).observe(homeRoot, { childList: true, subtree: true });
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initRailMount);
+  } else {
+    initRailMount();
   }
 })();
