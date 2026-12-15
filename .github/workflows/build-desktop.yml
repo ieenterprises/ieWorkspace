@@ -155,9 +155,46 @@ jobs:
           name: installer-android
           path: android/ieWorkspace-0.9.4-android.apk
 
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Prepare 1024x1024 AppIcon from ieWorkspace Business Logo
+        run: |
+          mkdir -p ios/ieWorkspace/Assets.xcassets/AppIcon.appiconset
+          sips -z 1024 1024 branding/example/nodejs/public/elixir/brand/icon-512.png \
+            --out ios/ieWorkspace/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+
+      - name: Generate Xcode project and build unsigned .ipa
+        working-directory: ios
+        run: |
+          xcodegen generate
+          xcodebuild -project ieWorkspace.xcodeproj \
+            -scheme ieWorkspace \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/ieWorkspace.app Payload/
+          zip -qry ieWorkspace-0.9.4-ios.ipa Payload
+          ls -lh ieWorkspace-0.9.4-ios.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-ios
+          path: ios/ieWorkspace-0.9.4-ios.ipa
+
   publish-release:
-    needs: [build-linux, build-windows, build-macos, build-android]
-    if: always() && (needs.build-linux.result == 'success' || needs.build-windows.result == 'success' || needs.build-macos.result == 'success' || needs.build-android.result == 'success')
+    needs: [build-linux, build-windows, build-macos, build-android, build-ios]
+    if: always() && (needs.build-linux.result == 'success' || needs.build-windows.result == 'success' || needs.build-macos.result == 'success' || needs.build-android.result == 'success' || needs.build-ios.result == 'success')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

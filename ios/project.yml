@@ -1,0 +1,23 @@
+name: ieWorkspace
+options:
+  bundleIdPrefix: com.ieenterprises
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  ieWorkspace:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: ieWorkspace
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ieenterprises.ieworkspace
+        PRODUCT_NAME: ieWorkspace
+        MARKETING_VERSION: "0.9.4"
+        CURRENT_PROJECT_VERSION: "94"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_FILE: ieWorkspace/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO

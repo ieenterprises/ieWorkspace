@@ -1,0 +1,53 @@
+name: Build and Release ieWorkspace iOS IPA
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'ios/**'
+      - '.github/workflows/build-ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Prepare 1024x1024 AppIcon from ieWorkspace Business Logo
+        run: |
+          mkdir -p ios/ieWorkspace/Assets.xcassets/AppIcon.appiconset
+          sips -z 1024 1024 branding/example/nodejs/public/elixir/brand/icon-512.png \
+            --out ios/ieWorkspace/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+
+      - name: Generate Xcode project and build unsigned .ipa
+        working-directory: ios
+        run: |
+          xcodegen generate
+          xcodebuild -project ieWorkspace.xcodeproj \
+            -scheme ieWorkspace \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/ieWorkspace.app Payload/
+          zip -qry ieWorkspace-0.9.4-ios.ipa Payload
+          ls -lh ieWorkspace-0.9.4-ios.ipa
+
+      - name: Update iOS IPA on v0.9.4 GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.9.4
+          files: ios/ieWorkspace-0.9.4-ios.ipa
+          overwrite_files: true
