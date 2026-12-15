@@ -527,6 +527,134 @@
       '</style></head><body>' + innerHtml + '</body></html>';
   }
 
+  function stripGraphicBackground(cv, kind) {
+    var w = cv.width, h = cv.height;
+    if (w < 4 || h < 4) return cv;
+    var ctx = cv.getContext('2d');
+    var imgData = ctx.getImageData(0, 0, w, h);
+    var d = imgData.data;
+
+    // 1. Sample border pixels to estimate the exact background color (works on white, cream, gray, or colored banners)
+    var br = [], bg = [], bb = [];
+    function sample(x, y) {
+      var p = (y * w + x) * 4;
+      br.push(d[p]); bg.push(d[p + 1]); bb.push(d[p + 2]);
+    }
+    for (var x = 0; x < w; x += Math.max(1, Math.floor(w / 40))) { sample(x, 0); sample(x, h - 1); }
+    for (var y = 0; y < h; y += Math.max(1, Math.floor(h / 40))) { sample(0, y); sample(w - 1, y); }
+    br.sort(function (a, b) { return a - b; });
+    bg.sort(function (a, b) { return a - b; });
+    bb.sort(function (a, b) { return a - b; });
+    var mid = Math.floor(br.length / 2);
+    var bgR = br[mid] || 255, bgG = bg[mid] || 255, bgB = bb[mid] || 255;
+
+    function colorDist(r, g, b) {
+      var dr = r - bgR, dg = g - bgG, db = b - bgB;
+      return Math.sqrt(dr * dr + dg * dg + db * db);
+    }
+
+    if (kind === 'signature') {
+      // Global paper-removal + smooth anti-aliased ink extraction for handwritten signatures
+      var bgLum = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
+      for (var i = 0; i < d.length; i += 4) {
+        var r = d[i], g = d[i + 1], b = d[i + 2];
+        var dist = colorDist(r, g, b);
+        var lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        var sat = Math.max(r, g, b) - Math.min(r, g, b);
+        if (dist < 34 || (bgLum > 180 && lum > 224 && sat < 24)) {
+          d[i + 3] = 0;
+        } else if (dist < 72) {
+          // Smooth anti-aliased edge feathering around ink strokes
+          var alpha = Math.round(((dist - 34) / 38) * 255);
+          d[i + 3] = Math.max(0, Math.min(255, alpha));
+          // Slightly deepen ink contrast so signature looks crisp and professional
+          d[i] = Math.max(0, Math.round(r * 0.88));
+          d[i + 1] = Math.max(0, Math.round(g * 0.88));
+          d[i + 2] = Math.max(0, Math.round(b * 0.88));
+        }
+      }
+    } else {
+      // Border-seeded BFS flood-fill for logos/stamps/seals:
+      // Strips outer background cleanly while 100% preserving interior white shapes/letters inside the logo!
+      var total = w * h;
+      var visited = new Uint8Array(total);
+      var queue = new Int32Array(total);
+      var qHead = 0, qTail = 0;
+      var hardThresh = 38;
+      var softThresh = 74;
+
+      function trySeed(x, y) {
+        var idx = y * w + x;
+        if (visited[idx]) return;
+        var p = idx * 4;
+        if (colorDist(d[p], d[p + 1], d[p + 2]) <= hardThresh) {
+          visited[idx] = 1;
+          queue[qTail++] = idx;
+        }
+      }
+      for (var sx = 0; sx < w; sx++) { trySeed(sx, 0); trySeed(sx, h - 1); }
+      for (var sy = 0; sy < h; sy++) { trySeed(0, sy); trySeed(w - 1, sy); }
+
+      while (qHead < qTail) {
+        var cur = queue[qHead++];
+        var cx = cur % w;
+        var cy = (cur - cx) / w;
+        d[cur * 4 + 3] = 0;
+        var nbrs = [
+          cx > 0 ? cur - 1 : -1,
+          cx < w - 1 ? cur + 1 : -1,
+          cy > 0 ? cur - w : -1,
+          cy < h - 1 ? cur + w : -1
+        ];
+        for (var n = 0; n < 4; n++) {
+          var ni = nbrs[n];
+          if (ni < 0 || visited[ni]) continue;
+          var np = ni * 4;
+          var nd = colorDist(d[np], d[np + 1], d[np + 2]);
+          if (nd <= hardThresh) {
+            visited[ni] = 1;
+            queue[qTail++] = ni;
+          } else if (nd < softThresh) {
+            // Soft anti-aliased halo removal right along the logo boundary
+            visited[ni] = 1;
+            d[np + 3] = Math.round(((nd - hardThresh) / (softThresh - hardThresh)) * 255);
+          }
+        }
+      }
+    }
+
+    ctx.putImageData(imgData, 0, 0);
+
+    // 2. Trim empty transparent margins tightly so the logo/signature aligns seamlessly
+    var minX = w, minY = h, maxX = -1, maxY = -1;
+    for (var ty = 0; ty < h; ty++) {
+      for (var tx = 0; tx < w; tx++) {
+        if (d[(ty * w + tx) * 4 + 3] > 12) {
+          if (tx < minX) minX = tx;
+          if (tx > maxX) maxX = tx;
+          if (ty < minY) minY = ty;
+          if (ty > maxY) maxY = ty;
+        }
+      }
+    }
+    if (maxX >= minX && maxY >= minY) {
+      var pad = 2;
+      minX = Math.max(0, minX - pad);
+      minY = Math.max(0, minY - pad);
+      maxX = Math.min(w - 1, maxX + pad);
+      maxY = Math.min(h - 1, maxY + pad);
+      var tw = maxX - minX + 1, th = maxY - minY + 1;
+      if (tw >= 4 && th >= 4 && (tw < w || th < h)) {
+        var trimmed = document.createElement('canvas');
+        trimmed.width = tw;
+        trimmed.height = th;
+        trimmed.getContext('2d').drawImage(cv, minX, minY, tw, th, 0, 0, tw, th);
+        return trimmed;
+      }
+    }
+    return cv;
+  }
+
   function hydrateCroppedImages(html, page) {
     if (!html || html.indexOf('data-crop=') === -1 || !page || !page.dataUrl) {
       return Promise.resolve(html);
@@ -554,8 +682,22 @@
               cv.width = sw;
               cv.height = sh;
               cv.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+
+              var kind = (el.getAttribute('data-kind') || '').toLowerCase().trim();
+              var altTxt = (el.getAttribute('alt') || '').toLowerCase();
+              if (!kind) {
+                if (/sign|autograph/i.test(altTxt)) kind = 'signature';
+                else if (/logo|emblem|brand|icon|seal|stamp|badge|crest/i.test(altTxt)) kind = 'logo';
+                else if (/photo|portrait|product|picture/i.test(altTxt)) kind = 'photo';
+                else kind = 'logo';
+              }
+              if (kind !== 'photo') {
+                cv = stripGraphicBackground(cv, kind);
+              }
               el.setAttribute('src', cv.toDataURL('image/png'));
+              el.style.background = 'transparent';
               el.removeAttribute('data-crop');
+              el.removeAttribute('data-kind');
             }
           }
           resolve(tmp.innerHTML);
@@ -614,9 +756,9 @@
       '1. EXACT COLORS & DESIGN: Match every exact hex color (#RRGGBB) — header banners, accent bars, colored blocks, table header fills, alternating row shades, border colors/widths, badges, callouts, footer strips, and text colors.\n' +
       '2. EXACT LAYOUT (Word/DOCX-Compatible): Use HTML <table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;"> for multi-column headers, logo+title rows, Bill-To/Invoice-Info side-by-side blocks, and summary/totals boxes so Microsoft Word & ONLYOFFICE preserve the exact column alignment.\n' +
       '3. EXACT TYPOGRAPHY: Replicate font families (sans-serif/serif), font sizes (in pt or px), bold/italic weights, uppercase/letter-spacing, left/center/right text alignment, and spacing.\n' +
-      '4. REAL LOGOS, STAMPS, SIGNATURES & PHOTOS: Whenever the page contains a real logo, emblem, seal, stamp, QR code, photo, or handwritten signature, insert:\n' +
-      '   <img data-crop="x,y,w,h" alt="Logo" style="display:block;max-width:160px;height:auto;" />\n' +
-      '   where x,y,w,h are the exact percentages (0 to 100) of that graphic\'s bounding box on the page (left%, top%, width%, height%). Our app will automatically crop that exact high-res graphic from the original page and embed it!\n' +
+      '4. REAL LOGOS, STAMPS, SIGNATURES & PHOTOS (TRANSPARENT BACKGROUND): Whenever the page contains a real logo, emblem, company seal, stamp, QR code, photo, or handwritten signature, insert:\n' +
+      '   <img data-crop="x,y,w,h" data-kind="logo|signature|stamp|photo" alt="Logo" style="display:block;max-width:160px;height:auto;background:transparent;" />\n' +
+      '   where x,y,w,h are the exact percentages (0 to 100) of that graphic\'s tight bounding box on the page (left%, top%, width%, height%), and data-kind is "logo", "signature", "stamp", or "photo". Our engine will automatically crop the exact graphic from the original page, strip its paper/box background to a clean transparent PNG, trim margins, and place it seamlessly on the editable document!\n' +
       '5. SHAPES & DIVIDERS: Replicate colored header bars, horizontal rules, rounded boxes, accent borders, and geometric dividers using inline CSS (or clean inline <svg> for diagonal/curved banner shapes).\n' +
       '6. COMPLETE TEXT: Transcribe EVERY single word, number, currency symbol, line item, date, email, phone, address, and footer note accurately. Do NOT summarize, omit, or add commentary.\n' +
       '7. WRAPPER: Wrap the entire page inside a single <div class="ie-ocr-page" style="background:#ffffff;padding:28px 34px;font-family:Calibri,Arial,sans-serif;color:#111827;">...</div>.\n' +
