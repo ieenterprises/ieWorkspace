@@ -63,16 +63,25 @@
       keyPlaceholder: 'sk-or-v1-… (or click Sign in with OpenRouter)',
       oauth: 'openrouter',
       models: [
+        'openai/gpt-6.3-astra',
+        'openai/gpt-6.2-sol',
+        'openai/gpt-6.1-terra',
+        'openai/gpt-6-luna',
+        'openai/gpt-5.2',
+        'openai/gpt-5',
         'openai/gpt-4.1',
-        'openai/gpt-4.1-mini',
-        'openai/gpt-4o',
-        'openai/gpt-4o-mini',
+        'google/gemini-4-carbon',
+        'google/gemini-4-neon',
+        'google/gemini-4-hydrogen',
+        'google/gemini-3.8-flash',
         'google/gemini-2.5-pro',
-        'google/gemini-2.5-flash',
-        'anthropic/claude-sonnet-4',
-        'deepseek/deepseek-chat-v3-0324',
-        'deepseek/deepseek-r1',
-        'meta-llama/llama-4-maverick'
+        'anthropic/claude-opus-5-5',
+        'anthropic/claude-sonnet-5-5',
+        'anthropic/claude-haiku-5-5',
+        'deepseek/deepseek-v4-pro',
+        'deepseek/deepseek-flash',
+        'x-ai/grok-4-7',
+        'mistralai/mistral-large-2610'
       ]
     },
     {
@@ -80,49 +89,94 @@
       name: 'OpenAI (ChatGPT API)',
       baseUrl: 'https://api.openai.com/v1',
       keyPlaceholder: 'sk-…',
-      models: ['gpt-4.1', 'gpt-4.1-mini', 'gpt-4.1-nano', 'gpt-4o', 'gpt-4o-mini', 'o4-mini', 'o3-mini']
+      models: [
+        'gpt-6.3-astra',
+        'gpt-6.2-sol',
+        'gpt-6.1-terra',
+        'gpt-6-luna',
+        'gpt-5.5-pro',
+        'gpt-5.5',
+        'gpt-5.2',
+        'gpt-5',
+        'gpt-4.1',
+        'gpt-4.1-mini',
+        'gpt-4.1-nano',
+        'gpt-4o',
+        'o4-mini'
+      ]
     },
     {
       id: 'gemini',
       name: 'Google Gemini',
       baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
       keyPlaceholder: 'AIza…',
-      models: ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash']
+      models: [
+        'gemini-4-carbon',
+        'gemini-4-neon',
+        'gemini-4-hydrogen',
+        'gemini-3.8-flash',
+        'gemini-3.6-flash',
+        'gemini-3.5-flash-lite',
+        'gemini-3.1-pro-preview',
+        'gemini-2.5-pro',
+        'gemini-2.5-flash',
+        'gemini-2.5-flash-lite'
+      ]
     },
     {
       id: 'deepseek',
       name: 'DeepSeek',
       baseUrl: 'https://api.deepseek.com/v1',
       keyPlaceholder: 'sk-…',
-      models: ['deepseek-chat', 'deepseek-reasoner']
+      models: ['deepseek-v4-pro', 'deepseek-flash', 'deepseek-chat', 'deepseek-reasoner']
     },
     {
       id: 'groq',
       name: 'Groq (Fast Inference)',
       baseUrl: 'https://api.groq.com/openai/v1',
       keyPlaceholder: 'gsk_…',
-      models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'deepseek-r1-distill-llama-70b', 'qwen-qwq-32b']
+      models: [
+        'qwen/qwen3.8-27b',
+        'meta-llama/llama-4-maverick-17b-128e-instruct',
+        'meta-llama/llama-4-scout-17b-16e-instruct',
+        'llama-3.3-70b-versatile',
+        'llama-3.1-8b-instant'
+      ]
     },
     {
       id: 'mistral',
       name: 'Mistral AI',
       baseUrl: 'https://api.mistral.ai/v1',
       keyPlaceholder: 'Mistral API key',
-      models: ['mistral-large-latest', 'mistral-medium-latest', 'mistral-small-latest', 'codestral-latest']
+      models: [
+        'mistral-large-2610',
+        'mistral-small-2603',
+        'ministral-3-14b',
+        'mistral-large-latest',
+        'mistral-medium-latest',
+        'mistral-small-latest',
+        'codestral-latest'
+      ]
     },
     {
       id: 'xai',
       name: 'xAI (Grok)',
       baseUrl: 'https://api.x.ai/v1',
       keyPlaceholder: 'xai-…',
-      models: ['grok-3', 'grok-3-mini', 'grok-2-latest']
+      models: ['grok-4-7', 'grok-4.3', 'grok-4.20', 'grok-3', 'grok-3-mini']
     },
     {
       id: 'anthropic',
       name: 'Anthropic Claude (via OpenAI-compatible proxy)',
       baseUrl: 'https://api.anthropic.com/v1',
       keyPlaceholder: 'sk-ant-…',
-      models: ['claude-sonnet-4-20250514', 'claude-3-7-sonnet-20250219', 'claude-3-5-haiku-20241022']
+      models: [
+        'claude-opus-5-5',
+        'claude-sonnet-5-5',
+        'claude-haiku-5-5',
+        'claude-fable-5-2',
+        'claude-sonnet-4-20250514'
+      ]
     },
     {
       id: 'ollama',
@@ -130,14 +184,14 @@
       baseUrl: 'http://localhost:11434/v1',
       keyPlaceholder: 'ollama (optional for local)',
       noKeyRequired: true,
-      models: ['llama3.2', 'qwen2.5', 'mistral', 'deepseek-r1', 'gemma3']
+      models: ['llama4', 'qwen3', 'gemma3', 'deepseek-r1', 'mistral', 'llama3.2']
     },
     {
       id: 'custom',
       name: 'Custom OpenAI-compatible service',
       baseUrl: 'https://api.openai.com/v1',
       keyPlaceholder: 'API key',
-      models: ['gpt-4.1-mini']
+      models: ['gpt-6.2-sol']
     }
   ];
 
@@ -1445,8 +1499,11 @@
         '</div>' +
         '<div>' +
           '<label style="display:block;font-size:13px;font-weight:600;margin-bottom:5px;color:#222;">Model</label>' +
-          '<select id="ie-bs-model" style="width:100%;height:38px;padding:0 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font-size:13.5px;color:#111;"></select>' +
-          '<input id="ie-bs-custom-model" type="text" placeholder="Enter custom model ID (e.g. gpt-4.1)" style="display:none;margin-top:8px;width:100%;box-sizing:border-box;height:38px;padding:0 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:13.5px;color:#111;background:#fff;" />' +
+          '<div style="display:flex;gap:8px;align-items:center;">' +
+            '<select id="ie-bs-model" style="flex:1;min-width:0;height:38px;padding:0 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font-size:13.5px;color:#111;"></select>' +
+            '<button type="button" id="ie-bs-fetch-models" title="Fetch the latest models directly from this provider API" style="flex-shrink:0;height:38px;padding:0 12px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;color:#0f172a;font-weight:600;font-size:12.5px;cursor:pointer;white-space:nowrap;">&#8635; Fetch Latest</button>' +
+          '</div>' +
+          '<input id="ie-bs-custom-model" type="text" placeholder="Enter custom model ID (e.g. gpt-6.2-sol or gemini-4-carbon)" style="display:none;margin-top:8px;width:100%;box-sizing:border-box;height:38px;padding:0 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:13.5px;color:#111;background:#fff;" />' +
         '</div>' +
         '<div>' +
           '<label style="display:block;font-size:13px;font-weight:600;margin-bottom:5px;color:#222;">API key (stored locally in this browser)</label>' +
@@ -1529,6 +1586,49 @@
       customModelIn.style.display = modelSel.value === '__custom__' ? 'block' : 'none';
       if (modelSel.value === '__custom__') customModelIn.focus();
     });
+
+    var fetchBtn = wrap.querySelector('#ie-bs-fetch-models');
+    if (fetchBtn) {
+      fetchBtn.addEventListener('click', async function () {
+        var cfg = readForm();
+        var p = getProvider(cfg.provider);
+        var needsKey = !p.noKeyRequired && p.id !== 'openrouter';
+        if (!cfg.apiKey && needsKey) {
+          statusEl.textContent = 'Enter your API key first to fetch live models from ' + p.name.split(' (')[0] + '.';
+          return;
+        }
+        fetchBtn.disabled = true;
+        statusEl.textContent = 'Fetching latest live models from ' + cfg.baseUrl + '/models…';
+        try {
+          var headers = { 'Accept': 'application/json' };
+          if (cfg.apiKey) headers['Authorization'] = 'Bearer ' + cfg.apiKey;
+          var res = await fetch(cfg.baseUrl + '/models', { method: 'GET', headers: headers });
+          var data = await res.json().catch(function () { return {}; });
+          if (!res.ok) throw new Error((data && data.error && (data.error.message || data.error)) || ('HTTP ' + res.status));
+          var rawList = Array.isArray(data.data) ? data.data : (Array.isArray(data.models) ? data.models : []);
+          var liveIds = [];
+          for (var i = 0; i < rawList.length; i++) {
+            var mid = String((rawList[i] && (rawList[i].id || rawList[i].name)) || '').replace(/^models\//, '').trim();
+            if (!mid) continue;
+            // Filter out embedding/whisper/tts/dall-e/moderation-only utility models
+            if (/embedding|whisper|tts-|dall-e|moderation|babbage|davinci|audio-|realtime-|transcribe/i.test(mid)) continue;
+            if (liveIds.indexOf(mid) === -1) liveIds.push(mid);
+          }
+          if (!liveIds.length) throw new Error('Provider returned 0 chat models.');
+          // Merge live models with curated defaults (keeping curated top models first if also in live list, plus all newly released live models)
+          var merged = [];
+          p.models.forEach(function (m) { if (merged.indexOf(m) === -1) merged.push(m); });
+          liveIds.sort().reverse().forEach(function (m) { if (merged.indexOf(m) === -1) merged.push(m); });
+          p.models = merged;
+          populateModels(p.id, cfg.model || merged[0]);
+          statusEl.textContent = 'Loaded ' + liveIds.length + ' live models from ' + p.name.split(' (')[0] + '!';
+        } catch (err) {
+          statusEl.textContent = 'Could not fetch live models: ' + (err && err.message ? err.message : String(err));
+        } finally {
+          fetchBtn.disabled = false;
+        }
+      });
+    }
 
     orBtn.addEventListener('click', function () { startOpenRouterOAuth(); });
 
