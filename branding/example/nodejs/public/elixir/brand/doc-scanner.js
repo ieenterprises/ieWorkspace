@@ -67,12 +67,12 @@
       '.ie-ocr-drop:hover{border-color:#0082c9;background:#f0f9ff;}' +
       '.ie-ocr-prog-wrap{height:7px;border-radius:999px;background:#e2e8f0;overflow:hidden;margin:8px 0 12px;display:none;}' +
       '.ie-ocr-prog-bar{height:100%;width:0%;background:#0082c9;transition:width .2s ease;}' +
-      '.ie-ocr-sheet{flex:1;overflow-y:auto;padding:24px 28px;background:#ffffff;color:#0f172a;font:14px/1.6 "Segoe UI",Calibri,Arial,sans-serif;outline:none;}' +
-      '.ie-ocr-sheet h1,.ie-ocr-sheet h2,.ie-ocr-sheet h3{margin:12px 0 6px;color:#0f172a;}' +
-      '.ie-ocr-sheet table{width:100%;border-collapse:collapse;margin:10px 0;}' +
-      '.ie-ocr-sheet th,.ie-ocr-sheet td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left;}' +
-      '.ie-ocr-sheet th{background:#f1f5f9;font-weight:700;}' +
-      '.ie-ocr-page-sep{margin:18px 0;border:none;border-top:1.5px dashed #cbd5e1;}';
+      '.ie-ocr-sheet{flex:1;overflow-y:auto;padding:20px;background:#e2e8f0;color:#0f172a;font:14px/1.5 "Segoe UI",Calibri,Arial,sans-serif;outline:none;}' +
+      '.ie-ocr-sheet .ie-ocr-page{max-width:794px;margin:0 auto 18px;background:#ffffff;box-shadow:0 4px 18px rgba(15,23,42,.12);border-radius:4px;overflow:hidden;}' +
+      '.ie-ocr-split{flex:1;display:flex;min-height:0;overflow:hidden;}' +
+      '.ie-ocr-orig-pane{width:46%;min-width:260px;overflow-y:auto;padding:16px;background:#f1f5f9;border-right:1px solid #cbd5e1;display:flex;flex-direction:column;gap:14px;align-items:center;}' +
+      '.ie-ocr-orig-pane img{width:100%;max-width:720px;border-radius:4px;box-shadow:0 4px 16px rgba(15,23,42,.14);background:#fff;display:block;}' +
+      '.ie-ocr-page-sep{margin:16px 0;border:none;border-top:1.5px dashed #cbd5e1;}';
     document.head.appendChild(s);
   }
 
@@ -519,12 +519,53 @@
   function wrapEditableHtmlDoc(innerHtml, title) {
     return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + escapeHtmlText(title || 'Editable Document') + '</title>' +
       '<style>' +
-        'body{font-family:Calibri,"Segoe UI",Arial,sans-serif;font-size:11pt;line-height:1.5;color:#111827;margin:28px;}' +
-        'h1{font-size:18pt;margin:0 0 10px;}h2{font-size:14pt;margin:14px 0 6px;}h3{font-size:12pt;margin:12px 0 4px;}' +
-        'p{margin:0 0 8px;}ul,ol{margin:0 0 10px 20px;}' +
-        'table{width:100%;border-collapse:collapse;margin:10px 0;}th,td{border:1px solid #94a3b8;padding:5px 8px;text-align:left;vertical-align:top;}th{background:#f1f5f9;font-weight:bold;}' +
-        '.ie-ocr-page-sep{page-break-after:always;border:none;height:1px;margin:0;}' +
+        '*{box-sizing:border-box;}' +
+        'body{font-family:Calibri,"Segoe UI",Arial,sans-serif;font-size:11pt;line-height:1.45;color:#111827;margin:0;padding:0;background:#ffffff;}' +
+        'img{max-width:100%;height:auto;}' +
+        'table{border-collapse:collapse;}' +
+        '.ie-ocr-page-sep{page-break-after:always;border:none;height:0;margin:0;}' +
       '</style></head><body>' + innerHtml + '</body></html>';
+  }
+
+  function hydrateCroppedImages(html, page) {
+    if (!html || html.indexOf('data-crop=') === -1 || !page || !page.dataUrl) {
+      return Promise.resolve(html);
+    }
+    return new Promise(function (resolve) {
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var tmp = document.createElement('div');
+          tmp.innerHTML = html;
+          var nodes = tmp.querySelectorAll('img[data-crop]');
+          for (var i = 0; i < nodes.length; i++) {
+            var el = nodes[i];
+            var raw = String(el.getAttribute('data-crop') || '').split(/[\s,]+/).map(Number);
+            if (raw.length === 4 && raw.every(function (n) { return !isNaN(n); })) {
+              var xPct = Math.max(0, Math.min(99, raw[0]));
+              var yPct = Math.max(0, Math.min(99, raw[1]));
+              var wPct = Math.max(1, Math.min(100 - xPct, raw[2]));
+              var hPct = Math.max(1, Math.min(100 - yPct, raw[3]));
+              var sx = Math.round((xPct / 100) * img.width);
+              var sy = Math.round((yPct / 100) * img.height);
+              var sw = Math.max(4, Math.round((wPct / 100) * img.width));
+              var sh = Math.max(4, Math.round((hPct / 100) * img.height));
+              var cv = document.createElement('canvas');
+              cv.width = sw;
+              cv.height = sh;
+              cv.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+              el.setAttribute('src', cv.toDataURL('image/png'));
+              el.removeAttribute('data-crop');
+            }
+          }
+          resolve(tmp.innerHTML);
+        } catch (e) {
+          resolve(html);
+        }
+      };
+      img.onerror = function () { resolve(html); };
+      img.src = page.dataUrl;
+    });
   }
 
   async function renderSourceToPageImages(bytes, name, ext, onStatus) {
@@ -567,17 +608,26 @@
       headers['X-Title'] = 'ieWorkspace OCR';
     }
     var prompt =
-      'You are a high-precision document OCR and layout reconstruction engine. ' +
-      'Transcribe EVERY word, number, heading, date, address, bullet list, and table from this scanned document page into clean semantic HTML ' +
-      '(using <h1>, <h2>, <h3>, <p>, <strong>, <em>, <ul>, <ol>, <li>, <table>, <thead>, <tbody>, <tr>, <th>, <td>). ' +
-      'Preserve exact wording, numbers, and table structure. Do NOT summarize, omit, or add commentary. ' +
-      'Output ONLY the HTML body fragment (no <html>, no <body>, no markdown code fences).';
+      'You are an elite document designer and pixel-faithful HTML+CSS reconstruction engine.\n' +
+      'Your mission: Recreate this scanned document page as an EXACT VISUAL REPLICA in clean, self-contained HTML with rich INLINE CSS so it looks identical to the original image while EVERY piece of text, number, and table cell is 100% editable.\n\n' +
+      'STRICT VISUAL FIDELITY RULES:\n' +
+      '1. EXACT COLORS & DESIGN: Match every exact hex color (#RRGGBB) — header banners, accent bars, colored blocks, table header fills, alternating row shades, border colors/widths, badges, callouts, footer strips, and text colors.\n' +
+      '2. EXACT LAYOUT (Word/DOCX-Compatible): Use HTML <table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;"> for multi-column headers, logo+title rows, Bill-To/Invoice-Info side-by-side blocks, and summary/totals boxes so Microsoft Word & ONLYOFFICE preserve the exact column alignment.\n' +
+      '3. EXACT TYPOGRAPHY: Replicate font families (sans-serif/serif), font sizes (in pt or px), bold/italic weights, uppercase/letter-spacing, left/center/right text alignment, and spacing.\n' +
+      '4. REAL LOGOS, STAMPS, SIGNATURES & PHOTOS: Whenever the page contains a real logo, emblem, seal, stamp, QR code, photo, or handwritten signature, insert:\n' +
+      '   <img data-crop="x,y,w,h" alt="Logo" style="display:block;max-width:160px;height:auto;" />\n' +
+      '   where x,y,w,h are the exact percentages (0 to 100) of that graphic\'s bounding box on the page (left%, top%, width%, height%). Our app will automatically crop that exact high-res graphic from the original page and embed it!\n' +
+      '5. SHAPES & DIVIDERS: Replicate colored header bars, horizontal rules, rounded boxes, accent borders, and geometric dividers using inline CSS (or clean inline <svg> for diagonal/curved banner shapes).\n' +
+      '6. COMPLETE TEXT: Transcribe EVERY single word, number, currency symbol, line item, date, email, phone, address, and footer note accurately. Do NOT summarize, omit, or add commentary.\n' +
+      '7. WRAPPER: Wrap the entire page inside a single <div class="ie-ocr-page" style="background:#ffffff;padding:28px 34px;font-family:Calibri,Arial,sans-serif;color:#111827;">...</div>.\n' +
+      '8. OUTPUT ONLY the HTML fragment (no <html>, no <head>, no <body>, no markdown ``` fences).';
     var res = await fetch(base + '/chat/completions', {
       method: 'POST',
       headers: headers,
       body: JSON.stringify({
         model: aiCfg.model,
         temperature: 0.1,
+        max_tokens: 8192,
         messages: [{
           role: 'user',
           content: [
@@ -593,7 +643,8 @@
     }
     var content = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
     if (!content) throw new Error('AI Vision returned empty content.');
-    return sanitizeOcrHtml(content);
+    var sanitized = sanitizeOcrHtml(content);
+    return await hydrateCroppedImages(sanitized, page);
   }
 
   async function ocrPageWithTesseract(page, onProgress) {
@@ -1311,17 +1362,20 @@
     var ocrSource = null; // { name, ext, file?, serverName? }
     var ocrLastHtml = '';
     var ocrLastPageCount = 0;
+    var ocrLastPages = [];
+    var ocrSplitView = true;
 
     function showOcrPreviewView(baseName, fmt) {
       stageEl.innerHTML =
-        '<div style="width:100%;max-width:860px;height:calc(100dvh - 110px);background:#fff;color:#0f172a;border:1px solid #e2e8f0;border-radius:16px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 16px 40px rgba(15,23,42,.12);">' +
+        '<div style="width:100%;max-width:1240px;height:calc(100dvh - 104px);background:#fff;color:#0f172a;border:1px solid #e2e8f0;border-radius:16px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 16px 40px rgba(15,23,42,.12);">' +
           '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid #e2e8f0;background:#f8fafc;flex-wrap:wrap;">' +
             '<div>' +
-              '<strong style="font-size:15px;">Editable Document Preview</strong>' +
-              '<span style="font-size:12.5px;color:#64748b;margin-left:8px;">' + ocrLastPageCount + ' ' + (ocrLastPageCount === 1 ? 'page' : 'pages') + ' · Click anywhere below to edit before saving</span>' +
+              '<strong style="font-size:15px;">Editable Design Replica Preview</strong>' +
+              '<span style="font-size:12.5px;color:#64748b;margin-left:8px;">' + ocrLastPageCount + ' ' + (ocrLastPageCount === 1 ? 'page' : 'pages') + ' · Click any text on the right to edit</span>' +
             '</div>' +
             '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
               '<button type="button" class="ie-sc-btn" id="ie-ocr-back">&larr; Back</button>' +
+              '<button type="button" class="ie-sc-btn" id="ie-ocr-toggle-split">' + (ocrSplitView ? 'Hide Original' : 'Compare Original') + '</button>' +
               '<select id="ie-ocr-prev-fmt" style="height:36px;padding:0 10px;border:1px solid #cbd5e1;border-radius:8px;font:600 13px/1 system-ui,sans-serif;background:#fff;color:#0f172a;">' +
                 '<option value="docx"' + (fmt === 'docx' ? ' selected' : '') + '>.DOCX (Word)</option>' +
                 '<option value="pdf"' + (fmt === 'pdf' ? ' selected' : '') + '>.PDF (Editable)</option>' +
@@ -1332,11 +1386,32 @@
             '</div>' +
           '</div>' +
           '<div class="ie-sc-status" id="ie-ocr-prev-st" style="padding:6px 16px 0;margin:0;"></div>' +
-          '<div class="ie-ocr-sheet" id="ie-ocr-sheet" contenteditable="true" spellcheck="true"></div>' +
+          '<div class="ie-ocr-split">' +
+            '<div class="ie-ocr-orig-pane" id="ie-ocr-orig-pane" style="' + (ocrSplitView && ocrLastPages.length ? '' : 'display:none;') + '"></div>' +
+            '<div class="ie-ocr-sheet" id="ie-ocr-sheet" contenteditable="true" spellcheck="true"></div>' +
+          '</div>' +
         '</div>';
 
+      var origPane = stageEl.querySelector('#ie-ocr-orig-pane');
       var sheetEl = stageEl.querySelector('#ie-ocr-sheet');
-      sheetEl.innerHTML = ocrLastHtml || '<p>No text was detected.</p>';
+      var splitBtn = stageEl.querySelector('#ie-ocr-toggle-split');
+
+      if (ocrLastPages.length) {
+        origPane.innerHTML = '<div style="font-size:11.5px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.04em;align-self:flex-start;">Original Document</div>';
+        ocrLastPages.forEach(function (pg) {
+          var im = document.createElement('img');
+          im.src = pg.dataUrl;
+          im.alt = 'Original page ' + pg.pageNum;
+          origPane.appendChild(im);
+        });
+      }
+      sheetEl.innerHTML = ocrLastHtml || '<div class="ie-ocr-page" style="padding:28px;"><p>No text was detected.</p></div>';
+
+      splitBtn.addEventListener('click', function () {
+        ocrSplitView = !ocrSplitView;
+        origPane.style.display = (ocrSplitView && ocrLastPages.length) ? 'flex' : 'none';
+        splitBtn.textContent = ocrSplitView ? 'Hide Original' : 'Compare Original';
+      });
 
       stageEl.querySelector('#ie-ocr-back').addEventListener('click', function () {
         ocrLastHtml = sheetEl.innerHTML;
@@ -1501,8 +1576,11 @@
           }
 
           progBar.style.width = '100%';
+          ocrLastPages = pages;
           ocrLastPageCount = pages.length;
-          ocrLastHtml = htmlParts.join('\n<hr class="ie-ocr-page-sep" />\n');
+          ocrLastHtml = htmlParts.map(function (h) {
+            return /class=["'][^"']*ie-ocr-page/i.test(h) ? h : ('<div class="ie-ocr-page" style="background:#ffffff;padding:28px 34px;font-family:Calibri,Arial,sans-serif;color:#111827;">' + h + '</div>');
+          }).join('\n<hr class="ie-ocr-page-sep" />\n');
           showOcrPreviewView(baseName, fmt);
         } catch (err) {
           stEl.textContent = 'OCR failed: ' + (err && err.message ? err.message : String(err));
