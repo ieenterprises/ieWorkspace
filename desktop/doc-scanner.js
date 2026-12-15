@@ -70,11 +70,16 @@
       '.ie-ocr-sheet{flex:1;overflow-y:auto;padding:20px;background:#e2e8f0;color:#0f172a;font:14px/1.5 "Segoe UI",Calibri,Arial,sans-serif;outline:none;}' +
       '.ie-ocr-sheet .ie-ocr-page{max-width:794px;margin:0 auto 18px;background:#ffffff;box-shadow:0 4px 18px rgba(15,23,42,.12);border-radius:4px;overflow:hidden;}' +
       '.ie-ocr-split{flex:1;display:flex;min-height:0;overflow:hidden;}' +
-      '.ie-ocr-orig-pane{width:46%;min-width:260px;overflow-y:auto;padding:16px;background:#f1f5f9;border-right:1px solid #cbd5e1;display:flex;flex-direction:column;gap:14px;align-items:center;}' +
-      '.ie-ocr-page-card{position:relative;width:100%;max-width:720px;border-radius:8px;overflow:hidden;border:2px solid #cbd5e1;background:#fff;box-shadow:0 4px 16px rgba(15,23,42,.12);transition:border-color .25s,box-shadow .25s;}' +
+      '.ie-ocr-orig-pane{width:46%;min-width:260px;overflow-y:auto;padding:16px;background:#f1f5f9;border-right:1px solid #cbd5e1;display:flex;flex-direction:column;gap:12px;align-items:center;}' +
+      '.ie-ocr-page-card{position:relative;flex:0 0 auto;width:100%;max-width:720px;border-radius:8px;overflow:hidden;border:2px solid #cbd5e1;background:#fff;box-shadow:0 4px 16px rgba(15,23,42,.12);transition:border-color .25s,box-shadow .25s;}' +
       '.ie-ocr-page-card.scanning{border-color:#0082c9;box-shadow:0 0 0 4px rgba(0,130,201,.20),0 10px 28px rgba(0,130,201,.18);}' +
       '.ie-ocr-page-card.done{border-color:#10b981;}' +
-      '.ie-ocr-page-card img{width:100%;display:block;background:#fff;}' +
+      '.ie-ocr-page-card img{width:100%;height:auto;display:block;background:#fff;}' +
+      '.ie-ocr-pager{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:2px 6px;height:36px;box-sizing:border-box;}' +
+      '.ie-ocr-pager button{height:28px;padding:0 9px;border:none;border-radius:6px;background:#f1f5f9;color:#0f172a;font:600 12.5px/1 system-ui,sans-serif;cursor:pointer;}' +
+      '.ie-ocr-pager button:hover:not(:disabled){background:#e2e8f0;}' +
+      '.ie-ocr-pager button:disabled{opacity:.4;cursor:not-allowed;}' +
+      '.ie-ocr-pager span{font:700 12.5px/1 system-ui,sans-serif;color:#0369a1;padding:0 4px;white-space:nowrap;}' +
       '.ie-ocr-page-badge{position:absolute;top:10px;right:10px;z-index:6;padding:4px 10px;border-radius:999px;font:700 11px/1 system-ui,sans-serif;letter-spacing:.02em;background:rgba(15,23,42,.72);color:#fff;backdrop-filter:blur(4px);box-shadow:0 2px 8px rgba(0,0,0,.18);}' +
       '.ie-ocr-page-card.scanning .ie-ocr-page-badge{background:#0082c9;}' +
       '.ie-ocr-page-card.done .ie-ocr-page-badge{background:#059669;}' +
@@ -1103,27 +1108,30 @@
     return [{ pageNum: 1, dataUrl: jpg.dataUrl, width: jpg.width, height: jpg.height }];
   }
 
-  async function ocrPageWithAiVision(page, aiCfg) {
+  async function ocrPageWithAiVision(page, aiCfg, totalPages) {
     var base = String(aiCfg.baseUrl || '').replace(/\/+$/, '');
     var headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + aiCfg.apiKey };
     if (base.indexOf('openrouter.ai') !== -1) {
       headers['HTTP-Referer'] = window.location.origin;
       headers['X-Title'] = 'ieWorkspace OCR';
     }
+    var pgLabel = 'Page ' + (page.pageNum || 1) + (totalPages ? (' of ' + totalPages) : '');
     var prompt =
       'You are an elite document designer and pixel-faithful HTML+CSS reconstruction engine.\n' +
-      'Your mission: Recreate this scanned document page as an EXACT VISUAL REPLICA in clean, self-contained HTML with rich INLINE CSS so it looks identical to the original image while EVERY piece of text, number, and table cell is 100% editable.\n\n' +
-      'STRICT VISUAL FIDELITY RULES:\n' +
-      '1. EXACT COLORS & DESIGN: Match every exact hex color (#RRGGBB) — header banners, accent bars, colored blocks, table header fills, alternating row shades, border colors/widths, badges, callouts, footer strips, and text colors.\n' +
-      '2. EXACT LAYOUT (Word/DOCX-Compatible): Use HTML <table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;"> for multi-column headers, logo+title rows, Bill-To/Invoice-Info side-by-side blocks, and summary/totals boxes so Microsoft Word & ONLYOFFICE preserve the exact column alignment.\n' +
-      '3. EXACT TYPOGRAPHY: Replicate font families (sans-serif/serif), font sizes (in pt or px), bold/italic weights, uppercase/letter-spacing, left/center/right text alignment, and spacing.\n' +
-      '4. REAL LOGOS, STAMPS, SIGNATURES & PHOTOS (TRANSPARENT BACKGROUND): Whenever the page contains a real logo, emblem, company seal, stamp, QR code, photo, or handwritten signature, insert:\n' +
+      'You are reconstructing ' + pgLabel + ' as ONE COMPLETE, STANDALONE FULL PAGE from its very top edge to its very bottom edge.\n' +
+      'Your mission: Recreate this ENTIRE scanned page as an EXACT VISUAL REPLICA in clean, self-contained HTML with rich INLINE CSS so it looks identical to the original image while EVERY piece of text, number, and table cell is 100% editable.\n\n' +
+      'STRICT FULL-PAGE VISUAL FIDELITY RULES:\n' +
+      '1. FULL PAGE START-TO-END: Capture EVERY SINGLE element from the very top header/logo all the way down through the full body, EVERY table row, totals, notes, signature lines, stamps, and the very bottom footer of ' + pgLabel + '. NEVER truncate, stop halfway, or omit the bottom half of the page.\n' +
+      '2. EXACT COLORS & DESIGN: Match every exact hex color (#RRGGBB) — header banners, accent bars, colored blocks, table header fills, alternating row shades, border colors/widths, badges, callouts, footer strips, and text colors.\n' +
+      '3. EXACT LAYOUT (Word/DOCX-Compatible): Use HTML <table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;"> for multi-column headers, logo+title rows, Bill-To/Invoice-Info side-by-side blocks, and summary/totals boxes so Microsoft Word & ONLYOFFICE preserve the exact column alignment.\n' +
+      '4. EXACT TYPOGRAPHY: Replicate font families (sans-serif/serif), font sizes (in pt or px), bold/italic weights, uppercase/letter-spacing, left/center/right text alignment, and spacing.\n' +
+      '5. REAL LOGOS, STAMPS, SIGNATURES & PHOTOS (TRANSPARENT BACKGROUND): Whenever the page contains a real logo, emblem, company seal, stamp, QR code, photo, or handwritten signature, insert:\n' +
       '   <img data-crop="x,y,w,h" data-kind="logo|signature|stamp|photo" alt="Logo" style="display:block;max-width:160px;height:auto;background:transparent;" />\n' +
       '   where x,y,w,h are the exact percentages (0 to 100) of that graphic\'s tight bounding box on the page (left%, top%, width%, height%), and data-kind is "logo", "signature", "stamp", or "photo". Our engine will automatically crop the exact graphic from the original page, strip its paper/box background to a clean transparent PNG, trim margins, and place it seamlessly on the editable document!\n' +
-      '5. SHAPES & DIVIDERS: Replicate colored header bars, horizontal rules, rounded boxes, accent borders, and geometric dividers using inline CSS (or clean inline <svg> for diagonal/curved banner shapes).\n' +
-      '6. COMPLETE TEXT: Transcribe EVERY single word, number, currency symbol, line item, date, email, phone, address, and footer note accurately. Do NOT summarize, omit, or add commentary.\n' +
-      '7. WRAPPER: Wrap the entire page inside a single <div class="ie-ocr-page" style="background:#ffffff;padding:28px 34px;font-family:Calibri,Arial,sans-serif;color:#111827;">...</div>.\n' +
-      '8. OUTPUT ONLY the HTML fragment (no <html>, no <head>, no <body>, no markdown ``` fences).';
+      '6. SHAPES & DIVIDERS: Replicate colored header bars, horizontal rules, rounded boxes, accent borders, and geometric dividers using inline CSS (or clean inline <svg> for diagonal/curved banner shapes).\n' +
+      '7. COMPLETE TEXT: Transcribe EVERY single word, number, currency symbol, line item, date, email, phone, address, handwritten fill-in, and footer note accurately. Do NOT summarize, omit, or add commentary.\n' +
+      '8. WRAPPER: Wrap the entire single page inside ONE <div class="ie-ocr-page" style="background:#ffffff;padding:28px 34px;font-family:Carlito,Liberation Sans,sans-serif;color:#111827;">...</div>.\n' +
+      '9. OUTPUT ONLY the HTML fragment (no <html>, no <head>, no <body>, no markdown ``` fences).';
     var res = await fetch(base + '/chat/completions', {
       method: 'POST',
       headers: headers,
@@ -1892,9 +1900,12 @@
     var ocrLastHtml = '';
     var ocrLastPageCount = 0;
     var ocrLastPages = [];
+    var ocrPageHtmls = []; // 1 HTML string per page so user previews & edits ONE full page at a time
+    var ocrPageCaps = [];  // 1 captured-chips HTML string per page
+    var ocrCurrentIdx = 0;
     var ocrSplitView = true;
 
-    function createPageCardEl(pg, totalPages, state) {
+    function createPageCardEl(pg, totalPages, state, capHtml) {
       var card = document.createElement('div');
       card.className = 'ie-ocr-page-card' + (state ? (' ' + state) : '');
       card.setAttribute('data-page', String(pg.pageNum));
@@ -1903,6 +1914,12 @@
         '<div class="ie-ocr-scan-veil"></div>' +
         '<div class="ie-ocr-scan-cloud"></div>' +
         '<span class="ie-ocr-page-badge">' + (state === 'done' ? ('&#10003; Page ' + pg.pageNum + '/' + totalPages + ' Covered') : ('Page ' + pg.pageNum + '/' + totalPages)) + '</span>';
+      if (capHtml) {
+        var capBar = document.createElement('div');
+        capBar.className = 'ie-ocr-page-cap';
+        capBar.innerHTML = capHtml;
+        card.appendChild(capBar);
+      }
       return card;
     }
 
@@ -1920,6 +1937,11 @@
             '</div>' +
             '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
               '<button type="button" class="ie-sc-btn" id="ie-ocr-back">&larr; Back</button>' +
+              '<div class="ie-ocr-pager" id="ie-ocr-pager" style="display:none;">' +
+                '<button type="button" id="ie-ocr-prev-pg">&larr; Prev</button>' +
+                '<span id="ie-ocr-pg-label">Page 1 of 1</span>' +
+                '<button type="button" id="ie-ocr-next-pg">Next &rarr;</button>' +
+              '</div>' +
               '<button type="button" class="ie-sc-btn" id="ie-ocr-stop" style="' + (isLive ? 'color:#b91c1c;border-color:#fecaca;background:#fff;' : 'display:none;') + '">Stop</button>' +
               '<button type="button" class="ie-sc-btn" id="ie-ocr-toggle-split">' + (ocrSplitView ? 'Hide Original' : 'Compare Original') + '</button>' +
               '<select id="ie-ocr-prev-fmt" style="height:36px;padding:0 10px;border:1px solid #cbd5e1;border-radius:8px;font:600 13px/1 system-ui,sans-serif;background:#fff;color:#0f172a;">' +
@@ -1950,19 +1972,63 @@
       var prevSt = stageEl.querySelector('#ie-ocr-prev-st');
       var liveProgWrap = stageEl.querySelector('#ie-ocr-live-prog');
       var liveProgBar = stageEl.querySelector('#ie-ocr-live-bar');
+      var pagerEl = stageEl.querySelector('#ie-ocr-pager');
+      var prevPgBtn = stageEl.querySelector('#ie-ocr-prev-pg');
+      var nextPgBtn = stageEl.querySelector('#ie-ocr-next-pg');
+      var pgLabel = stageEl.querySelector('#ie-ocr-pg-label');
       var cancelled = false;
+      var scanningActive = isLive;
 
-      origPane.innerHTML = '<div style="font-size:11.5px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.04em;align-self:flex-start;">Original Document (Live AI Scan)</div>';
+      function saveCurrentPageEdits() {
+        if (!scanningActive && ocrPageHtmls.length && ocrCurrentIdx >= 0 && ocrCurrentIdx < ocrPageHtmls.length) {
+          ocrPageHtmls[ocrCurrentIdx] = sheetEl.innerHTML;
+        }
+      }
+
+      function updatePager() {
+        var total = ocrPageHtmls.length;
+        if (total <= 1 || scanningActive) {
+          pagerEl.style.display = 'none';
+          return;
+        }
+        pagerEl.style.display = 'inline-flex';
+        pgLabel.textContent = 'Page ' + (ocrCurrentIdx + 1) + ' of ' + total;
+        prevPgBtn.disabled = ocrCurrentIdx <= 0;
+        nextPgBtn.disabled = ocrCurrentIdx >= total - 1;
+      }
+
+      function showSinglePage(idx) {
+        if (!ocrPageHtmls.length) return;
+        ocrCurrentIdx = Math.max(0, Math.min(ocrPageHtmls.length - 1, idx));
+        var total = ocrPageHtmls.length;
+        origPane.innerHTML = '<div style="font-size:11.5px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.04em;align-self:flex-start;">Original — Full Page ' + (ocrCurrentIdx + 1) + ' of ' + total + '</div>';
+        if (ocrLastPages[ocrCurrentIdx]) {
+          origPane.appendChild(createPageCardEl(ocrLastPages[ocrCurrentIdx], total, 'done', ocrPageCaps[ocrCurrentIdx] || ''));
+        }
+        origPane.scrollTop = 0;
+        sheetEl.innerHTML = ocrPageHtmls[ocrCurrentIdx] || '<div class="ie-ocr-page" style="padding:28px;"><p>No text was detected.</p></div>';
+        sheetEl.scrollTop = 0;
+        updatePager();
+      }
+
+      prevPgBtn.addEventListener('click', function () {
+        saveCurrentPageEdits();
+        showSinglePage(ocrCurrentIdx - 1);
+      });
+      nextPgBtn.addEventListener('click', function () {
+        saveCurrentPageEdits();
+        showSinglePage(ocrCurrentIdx + 1);
+      });
 
       if (!isLive) {
-        if (ocrLastPages.length) {
-          ocrLastPages.forEach(function (pg) {
-            origPane.appendChild(createPageCardEl(pg, ocrLastPages.length, 'done'));
-          });
+        if (ocrPageHtmls.length) {
+          showSinglePage(ocrCurrentIdx);
         } else {
           origPane.style.display = 'none';
+          sheetEl.innerHTML = ocrLastHtml || '<div class="ie-ocr-page" style="padding:28px;"><p>No text was detected.</p></div>';
         }
-        sheetEl.innerHTML = ocrLastHtml || '<div class="ie-ocr-page" style="padding:28px;"><p>No text was detected.</p></div>';
+      } else {
+        origPane.innerHTML = '<div style="font-size:11.5px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.04em;align-self:flex-start;">Original Document (Full-Page Live AI Scan)</div>';
       }
 
       stopBtn.addEventListener('click', function () {
@@ -1979,12 +2045,20 @@
 
       stageEl.querySelector('#ie-ocr-back').addEventListener('click', function () {
         cancelled = true;
-        ocrLastHtml = sheetEl.innerHTML;
+        saveCurrentPageEdits();
         showOcrView();
       });
 
+      function getAllPagesCombinedHtml() {
+        saveCurrentPageEdits();
+        if (ocrPageHtmls.length) {
+          return ocrPageHtmls.join('\n<hr class="ie-ocr-page-sep" />\n');
+        }
+        return sheetEl.innerHTML;
+      }
+
       printBtn.addEventListener('click', function () {
-        var printHtml = wrapEditableHtmlDoc(sheetEl.innerHTML, baseName);
+        var printHtml = wrapEditableHtmlDoc(getAllPagesCombinedHtml(), baseName);
         var iframe = document.createElement('iframe');
         iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
         document.body.appendChild(iframe);
@@ -2006,9 +2080,21 @@
         var chosenFmt = stageEl.querySelector('#ie-ocr-prev-fmt').value || 'docx';
         saveBtn.disabled = true;
         try {
-          prevSt.textContent = 'Locking exact layout, colors, tables & logos for .' + chosenFmt.toUpperCase() + '…';
-          ocrLastHtml = sheetEl.innerHTML;
-          var officeHtml = await normalizeHtmlForOfficeExport(sheetEl);
+          prevSt.textContent = 'Locking exact layout, colors, tables & logos across all ' + Math.max(1, ocrPageHtmls.length) + ' pages for .' + chosenFmt.toUpperCase() + '…';
+          var combined = getAllPagesCombinedHtml();
+          ocrLastHtml = combined;
+          // Mount all pages into a temporary visible-width offscreen host so getComputedStyle measures every page accurately
+          var exportHost = document.createElement('div');
+          exportHost.className = 'ie-ocr-sheet';
+          exportHost.style.cssText = 'position:fixed;left:-99999px;top:0;width:794px;visibility:hidden;pointer-events:none;';
+          exportHost.innerHTML = combined;
+          document.body.appendChild(exportHost);
+          var officeHtml;
+          try {
+            officeHtml = await normalizeHtmlForOfficeExport(exportHost);
+          } finally {
+            exportHost.remove();
+          }
           var fullHtml = wrapEditableHtmlDoc(officeHtml, baseName);
           var htmlBlob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
           await uploadAndOpen(htmlBlob, baseName + '.html', chosenFmt, prevSt, closeAll);
@@ -2029,6 +2115,10 @@
           stopBtn: stopBtn,
           printBtn: printBtn,
           saveBtn: saveBtn,
+          onLiveFinish: function (finalIdx) {
+            scanningActive = false;
+            if (ocrPageHtmls.length) showSinglePage(typeof finalIdx === 'number' ? finalIdx : 0);
+          },
           isCancelled: function () { return cancelled || !document.body.contains(stageEl); }
         });
       }
@@ -2196,31 +2286,33 @@
                 }
                 renderedPages.push(pgObj);
 
-                // 2. Mount page card on Left Pane with glowing Highlight Cloud + scroll smoothly to it!
+                // 2. Show ONLY this FULL page (start to end!) on the Left Pane with glowing Highlight Cloud
+                ui.origPane.innerHTML = '<div style="font-size:11.5px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.04em;align-self:flex-start;">Original — Full Page ' + p + ' of ' + totalPages + '</div>';
                 var cardEl = createPageCardEl(pgObj, totalPages, 'scanning');
                 var veilEl = cardEl.querySelector('.ie-ocr-scan-veil');
                 var cloudEl = cardEl.querySelector('.ie-ocr-scan-cloud');
                 var badgeEl = cardEl.querySelector('.ie-ocr-page-badge');
                 ui.origPane.appendChild(cardEl);
-                try { cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+                ui.origPane.scrollTop = 0;
 
-                // Mount live reading progress + captured-items feed on Right Pane
+                // Show ONLY this page's live reading progress + captured-items feed on Right Pane
+                ui.sheetEl.innerHTML = '';
                 var skelEl = document.createElement('div');
                 skelEl.className = 'ie-ocr-skeleton';
                 skelEl.innerHTML =
                   '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">' +
-                    '<div style="display:flex;align-items:center;gap:8px;font-weight:700;color:#0369a1;"><span class="ie-ocr-dot"></span><span>Reading Page ' + p + ' of ' + totalPages + '</span></div>' +
+                    '<div style="display:flex;align-items:center;gap:8px;font-weight:700;color:#0369a1;"><span class="ie-ocr-dot"></span><span>Reading Full Page ' + p + ' of ' + totalPages + '</span></div>' +
                     '<span class="ie-ocr-skel-pct" style="font-weight:700;color:#0082c9;font-size:13px;">0%</span>' +
                   '</div>' +
                   '<div class="ie-ocr-skel-bar"><div class="ie-ocr-skel-fill"></div></div>' +
                   '<div class="ie-ocr-skel-feed">' +
-                    '<div class="ie-ocr-skel-step active" data-st="0">&#9679; Scanning full page layout, margins &amp; colors…</div>' +
+                    '<div class="ie-ocr-skel-step active" data-st="0">&#9679; Scanning full page start-to-end layout, margins &amp; colors…</div>' +
                     '<div class="ie-ocr-skel-step" data-st="1">&#9679; Capturing headings, paragraphs &amp; handwritten text…</div>' +
                     '<div class="ie-ocr-skel-step" data-st="2">&#9679; Mapping tables, borders &amp; column widths…</div>' +
                     '<div class="ie-ocr-skel-step" data-st="3">&#9679; Extracting logos, stamps &amp; transparent signatures…</div>' +
                   '</div>';
                 ui.sheetEl.appendChild(skelEl);
-                try { skelEl.scrollIntoView({ behavior: 'smooth', block: 'end' }); } catch (e) {}
+                ui.sheetEl.scrollTop = 0;
 
                 var skelPctEl = skelEl.querySelector('.ie-ocr-skel-pct');
                 var skelFillEl = skelEl.querySelector('.ie-ocr-skel-fill');
@@ -2274,10 +2366,10 @@
                 var pageFrag;
                 try {
                   if (engine === 'ai') {
-                    ui.statusEl.textContent = 'AI Vision scanning Page ' + p + ' of ' + totalPages + ' (' + curAiCfg.model + ')…';
-                    pageFrag = await ocrPageWithAiVision(pgObj, curAiCfg);
+                    ui.statusEl.textContent = 'AI Vision scanning Full Page ' + p + ' of ' + totalPages + ' (' + curAiCfg.model + ')…';
+                    pageFrag = await ocrPageWithAiVision(pgObj, curAiCfg, totalPages);
                   } else {
-                    ui.statusEl.textContent = 'Built-in OCR scanning Page ' + p + ' of ' + totalPages + '…';
+                    ui.statusEl.textContent = 'Built-in OCR scanning Full Page ' + p + ' of ' + totalPages + '…';
                     pageFrag = await ocrPageWithTesseract(pgObj, function (prog) {
                       readPct = Math.max(readPct, Math.min(96, prog * 96));
                     });
@@ -2313,37 +2405,42 @@
                 var tableCount = insertedNode.querySelectorAll('table').length;
                 var imgCount = insertedNode.querySelectorAll('img').length;
                 var headingCount = insertedNode.querySelectorAll('h1,h2,h3,h4,strong,b').length;
-                var capBar = document.createElement('div');
-                capBar.className = 'ie-ocr-page-cap';
                 var chips = ['<span class="ie-ocr-cap-chip ok">&#10003; Captured</span>'];
                 chips.push('<span class="ie-ocr-cap-chip">' + wordCount + ' words</span>');
                 if (tableCount > 0) chips.push('<span class="ie-ocr-cap-chip">' + tableCount + (tableCount === 1 ? ' table' : ' tables') + '</span>');
                 if (imgCount > 0) chips.push('<span class="ie-ocr-cap-chip">' + imgCount + (imgCount === 1 ? ' logo/signature' : ' logos/signatures') + '</span>');
                 if (headingCount > 0) chips.push('<span class="ie-ocr-cap-chip">' + headingCount + ' styled blocks</span>');
-                capBar.innerHTML = chips.join('');
+                var capHtmlStr = chips.join('');
+                ocrPageCaps[p - 1] = capHtmlStr;
+                var capBar = document.createElement('div');
+                capBar.className = 'ie-ocr-page-cap';
+                capBar.innerHTML = capHtmlStr;
                 cardEl.appendChild(capBar);
 
-                if (p > 1) {
-                  var sep = document.createElement('hr');
-                  sep.className = 'ie-ocr-page-sep';
-                  skelEl.parentNode.insertBefore(sep, skelEl);
+                ui.sheetEl.innerHTML = '';
+                ui.sheetEl.appendChild(insertedNode);
+                ui.sheetEl.scrollTop = 0;
+                ui.subInfo.textContent = 'Covered Page ' + p + ' / ' + totalPages;
+                // Brief pause on multi-page docs so the user sees the completed full page before advancing to the next full page
+                if (p < totalPages && !ui.isCancelled()) {
+                  await new Promise(function (r) { setTimeout(r, 700); });
                 }
-                skelEl.parentNode.replaceChild(insertedNode, skelEl);
-                ui.subInfo.textContent = 'Covered ' + p + ' / ' + totalPages + ' ' + (totalPages === 1 ? 'page' : 'pages');
               }
 
               ocrLastPages = renderedPages;
+              ocrPageHtmls = completedHtml.slice();
               ocrLastPageCount = completedHtml.length;
-              ocrLastHtml = ui.sheetEl.innerHTML;
+              ocrLastHtml = completedHtml.join('\n<hr class="ie-ocr-page-sep" />\n');
               ui.progBar.style.width = '100%';
               ui.stopBtn.style.display = 'none';
               if (completedHtml.length > 0) {
                 ui.printBtn.disabled = false;
                 ui.saveBtn.disabled = false;
-                ui.subInfo.textContent = '✓ All ' + completedHtml.length + (completedHtml.length === 1 ? ' page' : ' pages') + ' covered · Click any text on the right to edit';
+                if (typeof ui.onLiveFinish === 'function') ui.onLiveFinish(0);
+                ui.subInfo.textContent = '✓ All ' + completedHtml.length + (completedHtml.length === 1 ? ' page' : ' pages') + ' covered · Use Prev/Next to view each full page';
                 ui.statusEl.textContent = ui.isCancelled()
-                  ? ('Stopped early — ' + completedHtml.length + ' of ' + totalPages + ' pages ready to edit & save.')
-                  : ('Completed! Every page (' + completedHtml.length + '/' + totalPages + ') has been read and rebuilt.');
+                  ? ('Stopped early — ' + completedHtml.length + ' of ' + totalPages + ' full pages ready to edit & save.')
+                  : ('Completed! Every full page (' + completedHtml.length + '/' + totalPages + ') has been read and rebuilt.');
               } else {
                 ui.statusEl.textContent = 'Scan stopped before any page finished.';
               }
