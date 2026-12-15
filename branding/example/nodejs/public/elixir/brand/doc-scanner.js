@@ -521,7 +521,7 @@
       '<style>' +
         '@page{size:A4;margin:10mm 12mm;}' +
         '*{box-sizing:border-box;}' +
-        'body{font-family:Calibri,"Segoe UI",Arial,sans-serif;font-size:10pt;line-height:1.38;color:#111827;margin:0;padding:0;background:#ffffff;}' +
+        'body{font-family:Carlito,"Liberation Sans","DejaVu Sans",sans-serif;font-size:10pt;line-height:1.38;color:#111827;margin:0;padding:0;background:#ffffff;}' +
         'img{max-width:100%;height:auto;}' +
         'table{border-collapse:collapse;}' +
         '.ie-ocr-page{width:100%;background:#ffffff;}' +
@@ -536,6 +536,41 @@
     if (m[4] !== undefined && parseFloat(m[4]) < 0.05) return '';
     function hex(n) { var s = Math.max(0, Math.min(255, parseInt(n, 10) || 0)).toString(16); return s.length === 1 ? '0' + s : s; }
     return '#' + hex(m[1]) + hex(m[2]) + hex(m[3]);
+  }
+
+  function getEffectiveBgHex(el, stopAt) {
+    var cur = el;
+    while (cur && cur !== stopAt && cur.nodeType === 1) {
+      var h = rgbToHexColor(window.getComputedStyle(cur).backgroundColor);
+      if (h && h !== '#ffffff') return h;
+      var t = (cur.tagName || '').toLowerCase();
+      if (t === 'table') break;
+      cur = cur.parentElement;
+    }
+    return '';
+  }
+
+  function applyWordSafeBorders(lEl, cEl, cs) {
+    // CRITICAL: ONLYOFFICE x2t treats CSS "border:none" / "border-top:none" as a 3pt black border (w:sz="24")!
+    // Clear any border shorthand first and ONLY emit explicit border-side rules when width > 0.
+    cEl.style.border = '';
+    cEl.style.borderTop = '';
+    cEl.style.borderRight = '';
+    cEl.style.borderBottom = '';
+    cEl.style.borderLeft = '';
+    var anyBorder = false;
+    ['Top', 'Right', 'Bottom', 'Left'].forEach(function (side) {
+      var bw = parseFloat(cs['border' + side + 'Width']);
+      var bs = cs['border' + side + 'Style'];
+      var bc = rgbToHexColor(cs['border' + side + 'Color']);
+      if (bw > 0.2 && bs && bs !== 'none' && bs !== 'hidden' && bc) {
+        cEl.style['border' + side] = Math.max(1, Math.round(bw)) + 'px ' + bs + ' ' + bc;
+        anyBorder = true;
+      }
+    });
+    if (!anyBorder) {
+      cEl.style.border = '0';
+    }
   }
 
   function pxToPtStr(pxStr, scale) {
@@ -646,6 +681,7 @@
             cEl.setAttribute('width', (pct >= 92 ? '100%' : (pct + '%')));
           }
           cEl.style.borderCollapse = 'collapse';
+          applyWordSafeBorders(lEl, cEl, cs);
           if (bgHex && bgHex !== '#ffffff') {
             cEl.setAttribute('bgcolor', bgHex);
             cEl.style.backgroundColor = bgHex;
@@ -654,9 +690,11 @@
         }
 
         if (tag === 'td' || tag === 'th') {
-          if (bgHex && bgHex !== '#ffffff') {
-            cEl.setAttribute('bgcolor', bgHex);
-            cEl.style.backgroundColor = bgHex;
+          // Inherit background from parent <tr> / <thead> / <tbody> so x2t ALWAYS preserves yellow/colored headers & zebra rows!
+          var cellBg = getEffectiveBgHex(lEl, liveRoot);
+          if (cellBg && cellBg !== '#ffffff') {
+            cEl.setAttribute('bgcolor', cellBg);
+            cEl.style.backgroundColor = cellBg;
           }
           var ta = cs.textAlign || 'left';
           if (ta === 'start') ta = 'left';
@@ -681,22 +719,13 @@
               cEl.style.width = colPct + '%';
             }
           }
-          ['Top', 'Right', 'Bottom', 'Left'].forEach(function (side) {
-            var bw = parseFloat(cs['border' + side + 'Width']);
-            var bs = cs['border' + side + 'Style'];
-            var bc = rgbToHexColor(cs['border' + side + 'Color']) || '#000000';
-            if (bw > 0 && bs && bs !== 'none') {
-              cEl.style['border' + side] = Math.max(1, Math.round(bw)) + 'px ' + bs + ' ' + bc;
-            } else {
-              cEl.style['border' + side] = 'none';
-            }
-          });
+          applyWordSafeBorders(lEl, cEl, cs);
           cEl.style.padding = cs.paddingTop + ' ' + cs.paddingRight + ' ' + cs.paddingBottom + ' ' + cs.paddingLeft;
           if (fgHex) cEl.style.color = fgHex;
           var fsTd = pxToPtStr(cs.fontSize, scale);
           if (fsTd) cEl.style.fontSize = fsTd;
           if (cs.fontWeight) cEl.style.fontWeight = cs.fontWeight;
-          if (cs.fontFamily) cEl.style.fontFamily = cs.fontFamily;
+          cEl.style.fontFamily = 'Carlito, Liberation Sans, DejaVu Sans, sans-serif';
           continue;
         }
 
@@ -709,10 +738,9 @@
           if (Math.abs(firstTop - secondTop) < Math.max(40, rect.height * 0.6)) {
             var flexTbl = document.createElement('table');
             flexTbl.setAttribute('width', '100%');
-            flexTbl.setAttribute('border', '0');
             flexTbl.setAttribute('cellpadding', '0');
             flexTbl.setAttribute('cellspacing', '0');
-            flexTbl.style.cssText = 'border-collapse:collapse;width:100%;margin-top:' + cs.marginTop + ';margin-bottom:' + cs.marginBottom + ';';
+            flexTbl.style.cssText = 'border-collapse:collapse;border:0;width:100%;margin-top:' + cs.marginTop + ';margin-bottom:' + cs.marginBottom + ';';
             if (bgHex && bgHex !== '#ffffff') {
               flexTbl.setAttribute('bgcolor', bgHex);
               flexTbl.style.backgroundColor = bgHex;
@@ -730,7 +758,7 @@
               var kAlign = (kCs && kCs.textAlign && kCs.textAlign !== 'start') ? kCs.textAlign : (k === cKids.length - 1 && cs.justifyContent === 'space-between' ? 'right' : 'left');
               if (kAlign === 'end') kAlign = 'right';
               td.setAttribute('align', kAlign);
-              td.style.cssText = 'border:none;vertical-align:top;text-align:' + kAlign + ';padding:' + (bgHex && bgHex !== '#ffffff' ? '6px 8px' : '2px 4px') + ';';
+              td.style.cssText = 'border:0;vertical-align:top;text-align:' + kAlign + ';padding:' + (bgHex && bgHex !== '#ffffff' ? '6px 8px' : '2px 4px') + ';';
               if (bgHex && bgHex !== '#ffffff') {
                 td.setAttribute('bgcolor', bgHex);
                 td.style.backgroundColor = bgHex;
@@ -745,31 +773,23 @@
         }
 
         // Convert shaded or bordered <div> callout/banner boxes into 1-cell Word-safe <table> so Word preserves background & borders!
-        var hasBorder = (parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none') ||
-                        (parseFloat(cs.borderBottomWidth) > 0 && cs.borderBottomStyle !== 'none') ||
-                        (parseFloat(cs.borderLeftWidth) > 0 && cs.borderLeftStyle !== 'none') ||
-                        (parseFloat(cs.borderRightWidth) > 0 && cs.borderRightStyle !== 'none');
+        var hasBorder = (parseFloat(cs.borderTopWidth) > 0.2 && cs.borderTopStyle !== 'none') ||
+                        (parseFloat(cs.borderBottomWidth) > 0.2 && cs.borderBottomStyle !== 'none') ||
+                        (parseFloat(cs.borderLeftWidth) > 0.2 && cs.borderLeftStyle !== 'none') ||
+                        (parseFloat(cs.borderRightWidth) > 0.2 && cs.borderRightStyle !== 'none');
         if (tag === 'div' && ((bgHex && bgHex !== '#ffffff') || hasBorder) && cEl.parentNode && cEl.parentNode.tagName.toLowerCase() !== 'td') {
           var boxTbl = document.createElement('table');
           boxTbl.setAttribute('width', '100%');
-          boxTbl.setAttribute('border', '0');
           boxTbl.setAttribute('cellpadding', '0');
           boxTbl.setAttribute('cellspacing', '0');
-          boxTbl.style.cssText = 'border-collapse:collapse;width:100%;margin-top:' + cs.marginTop + ';margin-bottom:' + cs.marginBottom + ';';
+          boxTbl.style.cssText = 'border-collapse:collapse;border:0;width:100%;margin-top:' + cs.marginTop + ';margin-bottom:' + cs.marginBottom + ';';
           var bTr = document.createElement('tr');
           var bTd = document.createElement('td');
           if (bgHex && bgHex !== '#ffffff') {
             bTd.setAttribute('bgcolor', bgHex);
             bTd.style.backgroundColor = bgHex;
           }
-          ['Top', 'Right', 'Bottom', 'Left'].forEach(function (side) {
-            var bw = parseFloat(cs['border' + side + 'Width']);
-            var bs = cs['border' + side + 'Style'];
-            var bc = rgbToHexColor(cs['border' + side + 'Color']) || '#cbd5e1';
-            if (bw > 0 && bs && bs !== 'none') {
-              bTd.style['border' + side] = Math.max(1, Math.round(bw)) + 'px ' + bs + ' ' + bc;
-            }
-          });
+          applyWordSafeBorders(lEl, bTd, cs);
           bTd.style.padding = cs.paddingTop + ' ' + cs.paddingRight + ' ' + cs.paddingBottom + ' ' + cs.paddingLeft;
           if (fgHex) bTd.style.color = fgHex;
           if (cs.textAlign && cs.textAlign !== 'start') {
@@ -794,7 +814,7 @@
         if (cs.textAlign && cs.textAlign !== 'start') {
           cEl.style.textAlign = cs.textAlign === 'end' ? 'right' : cs.textAlign;
         }
-        if (cs.fontFamily) cEl.style.fontFamily = cs.fontFamily;
+        cEl.style.fontFamily = 'Carlito, Liberation Sans, DejaVu Sans, sans-serif';
       }
 
       // Clean outer page wrapper (remove preview box-shadow / border-radius / extra outer padding that doubles Word's @page margin)
