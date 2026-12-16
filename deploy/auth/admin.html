@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Dashboard — ieWorkspace</title>
+  <link rel="icon" type="image/png" href="/elixir/brand/icon-192.png?v=3" />
+  <style>
+    :root {
+      --primary: #0082c9;
+      --primary-hover: #006da8;
+      --bg: #f5f7fa;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #1d1d1f;
+      --muted: #64748b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh;
+      font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+      background: var(--bg); color: var(--text);
+    }
+    .topbar {
+      background: #fff; border-bottom: 1px solid var(--border);
+      padding: 12px 24px; display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap; position: sticky; top: 0; z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
+    .brand img { width: 34px; height: 34px; border-radius: 50%; }
+    .brand span { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
+    .badge-admin { background: #e0f2fe; color: #0369a1; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid #cbd5e1;
+      background: #fff; color: var(--text); font: 600 13px/1 inherit; cursor: pointer; text-decoration: none;
+    }
+    .btn:hover { background: #f1f5f9; }
+    .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn.primary:hover { background: var(--primary-hover); }
+    .btn.ok { background: #10b981; border-color: #10b981; color: #fff; }
+    .btn.danger { background: #fff; border-color: #fecaca; color: #b91c1c; }
+    .btn.sm { height: 30px; padding: 0 10px; font-size: 12px; }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 18px 56px; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 22px; }
+    .stat { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
+    .stat .lbl { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+    .stat .num { font-size: 26px; font-weight: 800; color: var(--primary); margin-top: 4px; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+    .tab {
+      height: 38px; padding: 0 18px; border-radius: 9px; border: 1px solid var(--border);
+      background: #fff; color: #475569; font: 600 13.5px/1 inherit; cursor: pointer;
+    }
+    .tab.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .panel { background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 20px; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+    th { font-size: 11.5px; font-weight: 700; text-transform: uppercase; color: var(--muted); background: #f8fafc; }
+    .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .pill.active, .pill.approved { background: #dcfce7; color: #15803d; }
+    .pill.pending { background: #fef3c7; color: #b45309; }
+    .pill.inactive, .pill.rejected { background: #fee2e2; color: #b91c1c; }
+    .pill.admin { background: #e0f2fe; color: #0369a1; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 14px; }
+    label { display: block; font-size: 12.5px; font-weight: 600; color: #334155; margin-bottom: 5px; }
+    input[type="text"], input[type="number"], input[type="email"], input[type="password"] {
+      width: 100%; height: 38px; padding: 0 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13.5px;
+    }
+    .feat-checks { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0 16px; }
+    .feat-checks label { display: inline-flex; align-items: center; gap: 6px; margin: 0; background: #f8fafc; border: 1px solid var(--border); padding: 6px 10px; border-radius: 8px; cursor: pointer; }
+    .toast { position: fixed; bottom: 20px; right: 20px; background: #0f172a; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 13.5px; font-weight: 600; display: none; z-index: 99; box-shadow: 0 10px 24px rgba(0,0,0,.22); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="/" class="brand">
+      <img src="/elixir/brand/icon-192.png" alt="ieWorkspace" />
+      <span>ieWorkspace</span>
+      <span class="badge-admin">ADMIN</span>
+    </a>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+      <a href="/" class="btn primary">Open Workspace &rarr;</a>
+      <button type="button" id="logout-btn" class="btn">Sign Out</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="stats">
+      <div class="stat"><div class="lbl">Total Users</div><div class="num" id="st-users">0</div></div>
+      <div class="stat"><div class="lbl">Active Subscribers</div><div class="num" id="st-active">0</div></div>
+      <div class="stat"><div class="lbl">Pending Requests</div><div class="num" id="st-pending">0</div></div>
+      <div class="stat"><div class="lbl">Active Plans</div><div class="num" id="st-plans">0</div></div>
+    </div>
+
+    <div class="tabs">
+      <button type="button" class="tab active" data-t="requests">Subscription Requests</button>
+      <button type="button" class="tab" data-t="users">Users</button>
+      <button type="button" class="tab" data-t="plans">Plans</button>
+      <button type="button" class="tab" data-t="payment">Payment Settings</button>
+    </div>
+
+    <section class="panel" id="panel-requests"></section>
+    <section class="panel" id="panel-users" style="display:none;"></section>
+    <section class="panel" id="panel-plans" style="display:none;"></section>
+    <section class="panel" id="panel-payment" style="display:none;"></section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (function () {
+      var requests = [], users = [], plans = [], availableFeatures = [], payCfg = {};
+
+      function toast(msg) {
+        var el = document.getElementById('toast');
+        el.textContent = msg;
+        el.style.display = 'block';
+        setTimeout(function () { el.style.display = 'none'; }, 2800);
+      }
+      function fmtDate(ms) {
+        if (!ms) return '—';
+        return new Date(Number(ms)).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+      }
+      function esc(s) {
+        return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+
+      document.querySelectorAll('.tab').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var t = btn.getAttribute('data-t');
+          document.querySelectorAll('.tab').forEach(function (b) { b.classList.toggle('active', b === btn); });
+          ['requests', 'users', 'plans', 'payment'].forEach(function (k) {
+            document.getElementById('panel-' + k).style.display = k === t ? 'block' : 'none';
+          });
+        });
+      });
+
+      document.getElementById('logout-btn').addEventListener('click', async function () {
+        await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+        try { localStorage.removeItem('ieworkspace-user'); } catch (e) {}
+        window.location.href = '/login';
+      });
+
+      function renderRequests() {
+        var el = document.getElementById('panel-requests');
+        if (!requests.length) {
+          el.innerHTML = '<p style="color:#64748b;margin:0;">No subscription requests yet.</p>';
+          return;
+        }
+        var rows = requests.map(function (r) {
+          var actions = r.status === 'pending'
+            ? '<button class="btn ok sm" data-app="' + esc(r.id) + '">Approve</button> <button class="btn danger sm" data-rej="' + esc(r.id) + '">Reject</button>'
+            : '<span style="color:#64748b;font-size:12px;">Processed</span>';
+          return '<tr>' +
+            '<td><strong>' + esc(r.email) + '</strong></td>' +
+            '<td>' + esc(r.plan_name || (r.months_requested + ' mo')) + '</td>' +
+            '<td>' + r.months_requested + ' mo</td>' +
+            '<td><a href="' + esc(r.receipt_url) + '" target="_blank" class="btn sm">View Receipt</a></td>' +
+            '<td><span class="pill ' + esc(r.status) + '">' + esc(r.status) + '</span></td>' +
+            '<td>' + fmtDate(r.created_at) + '</td>' +
+            '<td>' + actions + '</td>' +
+          '</tr>';
+        }).join('');
+        el.innerHTML = '<table><thead><tr><th>User Email</th><th>Plan</th><th>Duration</th><th>Receipt</th><th>Status</th><th>Submitted</th><th>Actions</th></tr></thead><tbody>' + rows + '</tbody></table>';
+        el.querySelectorAll('[data-app]').forEach(function (b) {
+          b.addEventListener('click', async function () {
+            await fetch('/api/admin/requests/' + encodeURIComponent(b.getAttribute('data-app')) + '/approve', { method: 'POST', credentials: 'same-origin' });
+            toast('Request approved & user activated!');
+            loadAll();
+          });
+        });
+        el.querySelectorAll('[data-rej]').forEach(function (b) {
+          b.addEventListener('click', async function () {
+            await fetch('/api/admin/requests/' + encodeURIComponent(b.getAttribute('data-rej')) + '/reject', { method: 'POST', credentials: 'same-origin' });
+            toast('Request rejected.');
+            loadAll();
+          });
+        });
+      }
+
+      function renderUsers() {
+        var el = document.getElementById('panel-users');
+        var rows = users.map(function (u) {
+          var isAdmin = u.role === 'admin';
+          var acts = isAdmin ? '<span class="pill admin">Master Admin</span>' :
+            '<button class="btn ok sm" data-act="' + u.id + '" data-m="1">+1 Mo</button> ' +
+            '<button class="btn ok sm" data-act="' + u.id + '" data-m="3">+3 Mo</button> ' +
+            '<button class="btn primary sm" data-act="' + u.id + '" data-m="0">Lifetime</button> ' +
+            '<button class="btn danger sm" data-deact="' + u.id + '">Deactivate</button>';
+          return '<tr>' +
+            '<td><strong>' + esc(u.name) + '</strong><div style="font-size:12px;color:#64748b;">' + esc(u.email) + '</div></td>' +
+            '<td><span class="pill ' + esc(u.role) + '">' + esc(u.role) + '</span></td>' +
+            '<td><span class="pill ' + esc(u.subscription_status || 'inactive') + '">' + esc(u.subscription_status || 'inactive') + '</span></td>' +
+            '<td>' + esc(u.plan_name || '—') + '</td>' +
+            '<td>' + (u.subscription_status === 'active' ? (u.subscription_expiry ? fmtDate(u.subscription_expiry) : 'Lifetime') : '—') + '</td>' +
+            '<td>' + acts + '</td>' +
+          '</tr>';
+        }).join('');
+        el.innerHTML = '<table><thead><tr><th>User</th><th>Role</th><th>Status</th><th>Plan</th><th>Expiry</th><th>Manual Control</th></tr></thead><tbody>' + rows + '</tbody></table>';
+        el.querySelectorAll('[data-act]').forEach(function (b) {
+          b.addEventListener('click', async function () {
+            var m = Number(b.getAttribute('data-m'));
+            await fetch('/api/admin/users/' + b.getAttribute('data-act') + '/subscription', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+              body: JSON.stringify({ action: 'activate', months: m })
+            });
+            toast('User subscription activated!');
+            loadAll();
+          });
+        });
+        el.querySelectorAll('[data-deact]').forEach(function (b) {
+          b.addEventListener('click', async function () {
+            await fetch('/api/admin/users/' + b.getAttribute('data-deact') + '/subscription', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+              body: JSON.stringify({ action: 'deactivate' })
+            });
+            toast('User deactivated.');
+            loadAll();
+          });
+        });
+      }
+
+      function renderPlans() {
+        var el = document.getElementById('panel-plans');
+        var rows = plans.map(function (p) {
+          return '<tr>' +
+            '<td><strong>' + esc(p.name) + '</strong> ' + (p.badge ? '<span class="pill admin">' + esc(p.badge) + '</span>' : '') + '</td>' +
+            '<td>' + p.months + ' mo</td>' +
+            '<td>₦' + Number(p.price || 0).toLocaleString() + '</td>' +
+            '<td>' + esc(p.subtitle || '—') + '</td>' +
+            '<td><button class="btn danger sm" data-del-plan="' + esc(p.id) + '">Delete</button></td>' +
+          '</tr>';
+        }).join('');
+        var featChecks = availableFeatures.map(function (f) {
+          return '<label><input type="checkbox" class="np-feat" value="' + esc(f.id) + '" checked /> ' + esc(f.name) + '</label>';
+        }).join('');
+        el.innerHTML =
+          '<h3 style="margin:0 0 12px;">Existing Plans</h3>' +
+          '<table style="margin-bottom:24px;"><thead><tr><th>Name</th><th>Duration</th><th>Price (NGN)</th><th>Subtitle</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' +
+          '<h3 style="margin:0 0 12px;">Add New Plan</h3>' +
+          '<div class="form-grid">' +
+            '<div><label>Plan Name</label><input type="text" id="np-name" placeholder="e.g. 6 Months Pro" /></div>' +
+            '<div><label>Months</label><input type="number" id="np-months" value="1" min="1" /></div>' +
+            '<div><label>Price (₦)</label><input type="number" id="np-price" value="15000" min="0" /></div>' +
+            '<div><label>Badge (optional)</label><input type="text" id="np-badge" placeholder="Popular" /></div>' +
+            '<div><label>Subtitle</label><input type="text" id="np-sub" placeholder="Billed monthly" /></div>' +
+          '</div>' +
+          '<label>Included Features</label><div class="feat-checks">' + featChecks + '</div>' +
+          '<button type="button" class="btn primary" id="np-save">+ Create Plan</button>';
+
+        el.querySelectorAll('[data-del-plan]').forEach(function (b) {
+          b.addEventListener('click', async function () {
+            await fetch('/api/admin/plans/' + encodeURIComponent(b.getAttribute('data-del-plan')), { method: 'DELETE', credentials: 'same-origin' });
+            toast('Plan deleted.');
+            loadAll();
+          });
+        });
+        el.querySelector('#np-save').addEventListener('click', async function () {
+          var feats = Array.prototype.slice.call(el.querySelectorAll('.np-feat:checked')).map(function (c) { return c.value; });
+          await fetch('/api/admin/plans', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+            body: JSON.stringify({
+              name: el.querySelector('#np-name').value.trim() || 'New Plan',
+              months: Number(el.querySelector('#np-months').value || 1),
+              price: Number(el.querySelector('#np-price').value || 0),
+              badge: el.querySelector('#np-badge').value.trim(),
+              subtitle: el.querySelector('#np-sub').value.trim(),
+              features: feats
+            })
+          });
+          toast('Plan created!');
+          loadAll();
+        });
+      }
+
+      function renderPayment() {
+        var el = document.getElementById('panel-payment');
+        el.innerHTML =
+          '<h3 style="margin:0 0 14px;">Bank Transfer &amp; Paystack Settings</h3>' +
+          '<div class="form-grid">' +
+            '<div><label>Bank Name</label><input type="text" id="ps-bank" value="' + esc(payCfg.bankName || '') + '" /></div>' +
+            '<div><label>Account Name</label><input type="text" id="ps-accname" value="' + esc(payCfg.accountName || '') + '" /></div>' +
+            '<div><label>Account Number</label><input type="text" id="ps-accno" value="' + esc(payCfg.accountNo || '') + '" /></div>' +
+            '<div><label>Contact Email</label><input type="email" id="ps-email" value="' + esc(payCfg.contactEmail || '') + '" /></div>' +
+            '<div><label>Contact Phone</label><input type="text" id="ps-phone" value="' + esc(payCfg.contactPhone || '') + '" /></div>' +
+            '<div><label>Paystack Public Key</label><input type="text" id="ps-pk" value="' + esc(payCfg.paystackPublicKey || '') + '" placeholder="pk_live_…" /></div>' +
+            '<div><label>Paystack Secret Key ' + (payCfg.hasPaystackSecret ? '(configured — leave blank to keep)' : '') + '</label><input type="password" id="ps-sk" placeholder="sk_live_…" /></div>' +
+          '</div>' +
+          '<label style="display:inline-flex;align-items:center;gap:8px;margin-bottom:16px;cursor:pointer;">' +
+            '<input type="checkbox" id="ps-instant"' + (payCfg.instantPaymentEnabled ? ' checked' : '') + ' /> Enable Instant Paystack Payment' +
+          '</label><br/>' +
+          '<button type="button" class="btn primary" id="ps-save">Save Payment Settings</button>';
+
+        el.querySelector('#ps-save').addEventListener('click', async function () {
+          var payload = {
+            bankName: el.querySelector('#ps-bank').value.trim(),
+            accountName: el.querySelector('#ps-accname').value.trim(),
+            accountNo: el.querySelector('#ps-accno').value.trim(),
+            contactEmail: el.querySelector('#ps-email').value.trim(),
+            contactPhone: el.querySelector('#ps-phone').value.trim(),
+            paystackPublicKey: el.querySelector('#ps-pk').value.trim(),
+            instantPaymentEnabled: el.querySelector('#ps-instant').checked
+          };
+          var sk = el.querySelector('#ps-sk').value.trim();
+          if (sk) payload.paystackSecretKey = sk;
+          await fetch('/api/settings/payment', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+            body: JSON.stringify(payload)
+          });
+          toast('Payment settings saved!');
+          loadAll();
+        });
+      }
+
+      async function loadAll() {
+        var [rRes, uRes, pRes, sRes] = await Promise.all([
+          fetch('/api/admin/requests', { credentials: 'same-origin' }),
+          fetch('/api/admin/users', { credentials: 'same-origin' }),
+          fetch('/api/plans', { credentials: 'same-origin' }),
+          fetch('/api/settings/payment', { credentials: 'same-origin' })
+        ]);
+        if (rRes.status === 401 || rRes.status === 403) { window.location.href = '/login'; return; }
+        requests = (await rRes.json()).requests || [];
+        users = (await uRes.json()).users || [];
+        var pData = await pRes.json();
+        plans = pData.plans || [];
+        availableFeatures = pData.availableFeatures || [];
+        payCfg = (await sRes.json()).settings || {};
+
+        document.getElementById('st-users').textContent = users.length;
+        document.getElementById('st-active').textContent = users.filter(function (u) { return u.subscription_status === 'active'; }).length;
+        document.getElementById('st-pending').textContent = requests.filter(function (r) { return r.status === 'pending'; }).length;
+        document.getElementById('st-plans').textContent = plans.length;
+
+        renderRequests();
+        renderUsers();
+        renderPlans();
+        renderPayment();
+      }
+
+      loadAll();
+    })();
+  </script>
+</body>
+</html>

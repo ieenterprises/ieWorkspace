@@ -250,7 +250,8 @@
             try { localStorage.setItem('ieworkspace-user', JSON.stringify(data.user)); } catch (err) {}
           }
           var params = new URLSearchParams(window.location.search);
-          var next = params.get('next') || '/';
+          var next = data.redirect || params.get('next') || '/';
+          if (data.role !== 'admin' && data.redirect === '/subscribe') next = '/subscribe';
           if (next.indexOf('//') === 0 || next.indexOf('http') === 0) next = '/';
           window.location.replace(next);
         } catch (err) {

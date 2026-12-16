@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Subscription — ieWorkspace</title>
+  <link rel="icon" type="image/png" href="/elixir/brand/icon-192.png?v=3" />
+  <script src="https://js.paystack.co/v1/inline.js" defer></script>
+  <style>
+    :root {
+      --sub-primary: #0082c9;
+      --sub-primary-hover: #006da8;
+      --sub-primary-glow: rgba(0, 130, 201, 0.18);
+      --bg: #f5f7fa;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #1d1d1f;
+      --muted: #64748b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .topbar {
+      background: #fff;
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--text);
+    }
+    .brand img { width: 34px; height: 34px; border-radius: 50%; }
+    .brand span { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
+    .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      height: 38px; padding: 0 16px; border-radius: 9px; border: 1px solid #cbd5e1;
+      background: #fff; color: var(--text); font: 600 13.5px/1 inherit; cursor: pointer;
+      text-decoration: none; transition: background .15s, border-color .15s;
+    }
+    .btn:hover { background: #f1f5f9; }
+    .btn.primary { background: var(--sub-primary); border-color: var(--sub-primary); color: #fff; box-shadow: 0 4px 12px var(--sub-primary-glow); }
+    .btn.primary:hover { background: var(--sub-primary-hover); }
+    .btn:disabled { opacity: .55; cursor: not-allowed; }
+    .wrap { max-width: 1060px; margin: 0 auto; padding: 28px 18px 56px; }
+    .hero { text-align: center; margin-bottom: 26px; }
+    .hero h1 { margin: 0 0 8px; font-size: 28px; font-weight: 800; letter-spacing: -0.02em; }
+    .hero p { margin: 0; color: var(--muted); font-size: 14.5px; }
+    .status-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+      background: #fff; border: 1px solid var(--border); border-left: 4px solid var(--sub-primary);
+      border-radius: 12px; padding: 14px 18px; margin-bottom: 24px;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.04);
+    }
+    .status-banner.active { border-left-color: #10b981; }
+    .status-banner.pending { border-left-color: #f59e0b; }
+    .pill {
+      display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px;
+      font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em;
+    }
+    .pill.inactive { background: #fee2e2; color: #b91c1c; }
+    .pill.pending { background: #fef3c7; color: #b45309; }
+    .pill.active { background: #dcfce7; color: #15803d; }
+    .plans-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 18px; margin-bottom: 26px;
+    }
+    .plan-card {
+      background: var(--card); border: 2px solid var(--border); border-radius: 16px;
+      padding: 22px; position: relative; cursor: pointer;
+      transition: border-color .18s, box-shadow .18s, transform .15s;
+      display: flex; flex-direction: column;
+    }
+    .plan-card:hover { border-color: #93c5fd; transform: translateY(-2px); }
+    .plan-card.selected { border-color: var(--sub-primary); box-shadow: 0 10px 28px var(--sub-primary-glow); }
+    .plan-badge {
+      position: absolute; top: 14px; right: 14px; background: var(--sub-primary); color: #fff;
+      font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+    }
+    .plan-name { font-size: 19px; font-weight: 800; margin: 0 0 4px; }
+    .plan-sub { font-size: 13px; color: var(--muted); margin: 0 0 14px; }
+    .plan-price { font-size: 28px; font-weight: 800; color: var(--sub-primary); margin-bottom: 14px; }
+    .plan-price span { font-size: 13px; font-weight: 600; color: var(--muted); }
+    .feat-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 7px; font-size: 13px; color: #334155; }
+    .feat-list li::before { content: "✓ "; color: #10b981; font-weight: 800; }
+    .pay-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 24px; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.05);
+    }
+    .pay-tabs {
+      display: inline-flex; background: #f1f5f9; border: 1px solid var(--border);
+      padding: 4px; border-radius: 10px; gap: 4px; margin-bottom: 18px;
+    }
+    .pay-tab {
+      height: 34px; padding: 0 16px; border: none; border-radius: 7px;
+      background: transparent; color: #475569; font: 600 13px/1 inherit; cursor: pointer;
+    }
+    .pay-tab.active { background: var(--sub-primary); color: #fff; }
+    .bank-box {
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px; margin-bottom: 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px;
+    }
+    .bank-box .lbl { font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    .bank-box .val { font-size: 14.5px; font-weight: 700; color: var(--text); margin-top: 2px; }
+    .file-box {
+      border: 2px dashed #cbd5e1; border-radius: 12px; padding: 18px; text-align: center;
+      background: #f8fafc; margin-bottom: 16px;
+    }
+    .msg { font-size: 13.5px; font-weight: 600; margin-top: 12px; min-height: 20px; }
+    .msg.err { color: #b91c1c; }
+    .msg.ok { color: #15803d; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="/" class="brand">
+      <img src="/elixir/brand/icon-192.png" alt="ieWorkspace" />
+      <span>ieWorkspace</span>
+    </a>
+    <div class="top-actions">
+      <a href="/admin" id="admin-link" class="btn" style="display:none;">Admin Dashboard</a>
+      <a href="/" id="workspace-link" class="btn primary" style="display:none;">Open Workspace &rarr;</a>
+      <button type="button" id="logout-btn" class="btn">Sign Out</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="hero">
+      <h1>Choose Your ieWorkspace Plan</h1>
+      <p>Unlock full access to Word, Excel, PowerPoint, PDF Editing, AI Assistant, Document Scanner &amp; OCR across Web, Android, iOS &amp; Desktop.</p>
+    </div>
+
+    <div class="status-banner" id="status-banner">
+      <div>
+        <div style="font-size:14.5px;font-weight:700;" id="user-line">Loading your account…</div>
+        <div style="font-size:13px;color:#64748b;margin-top:2px;" id="expiry-line">Checking subscription status…</div>
+      </div>
+      <span class="pill inactive" id="status-pill">Checking</span>
+    </div>
+
+    <div class="plans-grid" id="plans-grid"></div>
+
+    <section class="pay-card" id="pay-section">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+        <h2 style="margin:0;font-size:18px;font-weight:800;">Complete Payment</h2>
+        <div style="font-size:14px;font-weight:700;color:#0082c9;" id="selected-summary">Select a plan above</div>
+      </div>
+
+      <div class="pay-tabs">
+        <button type="button" class="pay-tab active" data-pay="paystack" id="tab-paystack">Instant Card / Bank (Paystack)</button>
+        <button type="button" class="pay-tab" data-pay="manual" id="tab-manual">Bank Transfer + Receipt</button>
+      </div>
+
+      <div id="pane-paystack">
+        <p style="margin:0 0 14px;font-size:13.5px;color:#475569;">Pay securely with Paystack — your ieWorkspace subscription activates <strong>automatically</strong> the moment payment succeeds.</p>
+        <button type="button" class="btn primary" id="paystack-btn" style="height:44px;padding:0 24px;font-size:14.5px;">Pay Instantly with Paystack</button>
+      </div>
+
+      <div id="pane-manual" style="display:none;">
+        <div class="bank-box" id="bank-box"></div>
+        <div class="file-box">
+          <label for="receipt-input" style="display:block;font-weight:700;font-size:13.5px;margin-bottom:8px;">Upload Payment Receipt (Image or PDF)</label>
+          <input type="file" id="receipt-input" accept="image/*,.pdf" />
+        </div>
+        <button type="button" class="btn primary" id="submit-receipt-btn" style="height:44px;padding:0 24px;font-size:14.5px;">Submit Receipt for Approval</button>
+      </div>
+
+      <div class="msg" id="pay-msg"></div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var currentUser = null;
+      var plans = [];
+      var featuresMap = {};
+      var paymentCfg = {};
+      var selectedPlan = null;
+
+      function fmtNaira(n) {
+        return '₦' + Number(n || 0).toLocaleString();
+      }
+      function fmtDate(ms) {
+        if (!ms) return 'Lifetime';
+        return new Date(Number(ms)).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+      }
+      function setMsg(text, isErr) {
+        var el = document.getElementById('pay-msg');
+        el.textContent = text || '';
+        el.className = 'msg ' + (isErr ? 'err' : 'ok');
+      }
+
+      function renderPlans() {
+        var grid = document.getElementById('plans-grid');
+        grid.innerHTML = '';
+        plans.forEach(function (p, idx) {
+          if (!selectedPlan && idx === 0) selectedPlan = p;
+          var card = document.createElement('div');
+          card.className = 'plan-card' + (selectedPlan && selectedPlan.id === p.id ? ' selected' : '');
+          var feats = (p.features || []).map(function (fid) {
+            return '<li>' + (featuresMap[fid] || fid) + '</li>';
+          }).join('');
+          card.innerHTML =
+            (p.badge ? '<span class="plan-badge">' + p.badge + '</span>' : '') +
+            '<h3 class="plan-name">' + p.name + '</h3>' +
+            '<p class="plan-sub">' + (p.subtitle || (p.months + ' month(s) access')) + '</p>' +
+            '<div class="plan-price">' + fmtNaira(p.price) + ' <span>/ ' + p.months + (p.months === 1 ? ' mo' : ' mos') + '</span></div>' +
+            '<ul class="feat-list">' + feats + '</ul>';
+          card.addEventListener('click', function () {
+            selectedPlan = p;
+            renderPlans();
+          });
+          grid.appendChild(card);
+        });
+        var sum = document.getElementById('selected-summary');
+        sum.textContent = selectedPlan ? (selectedPlan.name + ' — ' + fmtNaira(selectedPlan.price)) : 'Select a plan';
+      }
+
+      function setPayTab(tab) {
+        document.querySelectorAll('.pay-tab').forEach(function (b) {
+          b.classList.toggle('active', b.getAttribute('data-pay') === tab);
+        });
+        document.getElementById('pane-paystack').style.display = tab === 'paystack' ? 'block' : 'none';
+        document.getElementById('pane-manual').style.display = tab === 'manual' ? 'block' : 'none';
+      }
+      document.querySelectorAll('.pay-tab').forEach(function (b) {
+        b.addEventListener('click', function () { setPayTab(b.getAttribute('data-pay')); });
+      });
+
+      document.getElementById('logout-btn').addEventListener('click', async function () {
+        await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+        try { localStorage.removeItem('ieworkspace-user'); } catch (e) {}
+        window.location.href = /;\s*wv\)/i.test(navigator.userAgent || '') ? '/login' : '/welcome';
+      });
+
+      document.getElementById('paystack-btn').addEventListener('click', function () {
+        setMsg('', false);
+        if (!selectedPlan) return setMsg('Please select a plan first.', true);
+        if (!paymentCfg.paystackPublicKey) {
+          setPayTab('manual');
+          return setMsg('Instant Paystack payment is not configured yet. Please use Bank Transfer + Receipt.', true);
+        }
+        if (typeof window.PaystackPop === 'undefined') {
+          return setMsg('Paystack checkout is still loading. Please try again in a second.', true);
+        }
+        var handler = window.PaystackPop.setup({
+          key: paymentCfg.paystackPublicKey,
+          email: currentUser.email,
+          amount: Number(selectedPlan.price) * 100,
+          currency: 'NGN',
+          ref: 'IEW_' + Date.now() + '_' + Math.floor(Math.random() * 100000),
+          callback: function (response) {
+            setMsg('Verifying payment…', false);
+            fetch('/api/subscribe/paystack/verify', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'same-origin',
+              body: JSON.stringify({ reference: response.reference, planId: selectedPlan.id })
+            }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+              .then(function (res) {
+                if (!res.ok || !res.d.success) throw new Error(res.d.error || 'Verification failed');
+                setMsg('Payment verified! Redirecting to ieWorkspace…', false);
+                setTimeout(function () { window.location.href = '/'; }, 800);
+              }).catch(function (err) { setMsg(err.message || 'Verification failed', true); });
+          },
+          onClose: function () { setMsg('Payment window closed.', true); }
+        });
+        handler.openIframe();
+      });
+
+      document.getElementById('submit-receipt-btn').addEventListener('click', async function () {
+        setMsg('', false);
+        if (!selectedPlan) return setMsg('Please select a plan first.', true);
+        var fileIn = document.getElementById('receipt-input');
+        if (!fileIn.files || !fileIn.files[0]) return setMsg('Please attach your payment receipt image or PDF.', true);
+        var btn = this;
+        btn.disabled = true;
+        try {
+          var fd = new FormData();
+          fd.append('planId', selectedPlan.id);
+          fd.append('receipt', fileIn.files[0]);
+          var res = await fetch('/api/subscribe', { method: 'POST', body: fd, credentials: 'same-origin' });
+          var data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || 'Could not submit receipt');
+          setMsg('Receipt uploaded! An administrator will review and activate your account shortly.', false);
+          await init();
+        } catch (err) {
+          setMsg(err.message || 'Upload failed', true);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      async function init() {
+        var meRes = await fetch('/api/auth/me', { credentials: 'same-origin' });
+        if (!meRes.ok) { window.location.href = '/login?next=/subscribe'; return; }
+        var meData = await meRes.json();
+        currentUser = meData.user;
+        var sub = meData.subscription || {};
+
+        document.getElementById('user-line').textContent = (currentUser.name || 'User') + ' (' + currentUser.email + ')';
+        var banner = document.getElementById('status-banner');
+        var pill = document.getElementById('status-pill');
+        var expLine = document.getElementById('expiry-line');
+
+        if (sub.role === 'admin') {
+          banner.className = 'status-banner active';
+          pill.className = 'pill active';
+          pill.textContent = 'Master Admin';
+          expLine.textContent = 'Lifetime Master Admin access enabled.';
+          document.getElementById('admin-link').style.display = 'inline-flex';
+          document.getElementById('workspace-link').style.display = 'inline-flex';
+        } else if (sub.is_active) {
+          banner.className = 'status-banner active';
+          pill.className = 'pill active';
+          pill.textContent = 'Active';
+          expLine.textContent = (sub.planName || 'Active Plan') + ' · Valid until ' + fmtDate(sub.expiry);
+          document.getElementById('workspace-link').style.display = 'inline-flex';
+        } else if (sub.status === 'pending') {
+          banner.className = 'status-banner pending';
+          pill.className = 'pill pending';
+          pill.textContent = 'Pending Approval';
+          expLine.textContent = 'Your payment receipt has been received and is awaiting Admin approval.';
+        } else {
+          banner.className = 'status-banner';
+          pill.className = 'pill inactive';
+          pill.textContent = 'Inactive';
+          expLine.textContent = 'Select a plan below to activate your ieWorkspace account.';
+        }
+
+        var [pRes, sRes] = await Promise.all([
+          fetch('/api/plans', { credentials: 'same-origin' }),
+          fetch('/api/settings/payment', { credentials: 'same-origin' })
+        ]);
+        var pData = await pRes.json();
+        var sData = await sRes.json();
+        plans = pData.plans || [];
+        (pData.availableFeatures || []).forEach(function (f) { featuresMap[f.id] = f.name; });
+        paymentCfg = sData.settings || {};
+
+        if (!paymentCfg.instantPaymentEnabled || !paymentCfg.paystackPublicKey) {
+          document.getElementById('tab-paystack').style.display = 'none';
+          setPayTab('manual');
+        }
+        document.getElementById('bank-box').innerHTML =
+          '<div><div class="lbl">Bank Name</div><div class="val">' + (paymentCfg.bankName || '—') + '</div></div>' +
+          '<div><div class="lbl">Account Name</div><div class="val">' + (paymentCfg.accountName || '—') + '</div></div>' +
+          '<div><div class="lbl">Account Number</div><div class="val">' + (paymentCfg.accountNo || '—') + '</div></div>' +
+          '<div><div class="lbl">Support / Billing</div><div class="val">' + (paymentCfg.contactPhone || paymentCfg.contactEmail || '—') + '</div></div>';
+
+        renderPlans();
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>

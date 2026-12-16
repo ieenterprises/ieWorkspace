@@ -611,7 +611,7 @@
             bg.addEventListener('click', function (e) { if (e.target === bg) bg.remove(); });
             bg.querySelector('#ie-prof-x').addEventListener('click', function () { bg.remove(); });
             bg.querySelector('#ie-prof-cancel').addEventListener('click', function () { bg.remove(); });
-            bg.querySelector('#ie-prof-sub').addEventListener('click', function () { bg.remove(); openSubscriptionModal(); });
+            bg.querySelector('#ie-prof-sub').addEventListener('click', function () { bg.remove(); window.location.href = '/subscribe'; });
 
             bg.querySelector('#ie-prof-form').addEventListener('submit', async function (e) {
               e.preventDefault();
@@ -725,9 +725,25 @@
                     ev.preventDefault();
                     ev.stopPropagation();
                     panel.hidden = true;
-                    openSubscriptionModal();
+                    window.location.href = '/subscribe';
                   });
                   it.parentNode.insertBefore(subBtn, it.nextSibling);
+                }
+                if (currentUser && currentUser.role === 'admin' && !document.getElementById('ie-acct-admin-btn')) {
+                  var admBtn = it.cloneNode(true);
+                  admBtn.id = 'ie-acct-admin-btn';
+                  admBtn.removeAttribute('data-ie-profile-hooked');
+                  admBtn.innerHTML =
+                    '<svg class="ic-sm" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0082c9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>' +
+                    '<span style="color:#0082c9;font-weight:700;">Admin Dashboard</span>';
+                  admBtn.addEventListener('click', function (ev) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    panel.hidden = true;
+                    window.location.href = '/admin';
+                  });
+                  var afterSub = document.getElementById('ie-acct-sub-btn') || it;
+                  afterSub.parentNode.insertBefore(admBtn, afterSub.nextSibling);
                 }
               }
             }
